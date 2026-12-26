@@ -5,6 +5,7 @@ pub mod demo;
 pub mod diff;
 pub mod model;
 pub mod output;
+pub mod policy_diff;
 pub mod rules;
 
 use std::collections::BTreeSet;
@@ -277,6 +278,7 @@ fn collect_diff_hygiene_findings(files: &[FileDiff]) -> Vec<Finding> {
                 ),
                 evidence: path.to_string(),
             });
+            out.extend(policy_diff::analyze_file(file));
         }
         if is_test_path(path) && !file.truncated_lines.is_empty() {
             let lang = Language::from_path(path).unwrap_or(Language::Python);
@@ -334,7 +336,7 @@ pub fn analyze_diff_with_config_and_baseline(
             let severity = mode.to_severity()?;
             let suppressible = !matches!(
                 f.rule_id.as_str(),
-                "diff/policy-modified" | "diff/line-truncated"
+                "diff/policy-modified" | "diff/policy-weakened" | "diff/line-truncated"
             );
             if suppressible
                 && !inline_allows.is_empty()

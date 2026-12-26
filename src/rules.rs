@@ -236,4 +236,10 @@ pub const RULES: &[RuleMeta] = &[
         short_description: "PR modified testwash.toml or a baseline file (review to ensure checks were not weakened)",
         default_severity: Severity::Warning,
     },
+    RuleMeta {
+        id: "diff/policy-weakened",
+        name: "PolicyFileWeakened",
+        short_description: "testwash.toml semantically weakened checks (downgraded profile/fail_on/rules, disabled language, raised threshold, re-enabled inline bypass, or added ignore glob)",
+        default_severity: Severity::Error,
+    },
 ];
