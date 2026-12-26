@@ -49,16 +49,77 @@ impl FileDiff {
     }
 }
 
+/// Decode C-style escapes emitted by `git diff` when `core.quotepath` is enabled.
+fn unescape_git_path(s: &str) -> String {
+    if !s.contains('\\') {
+        return s.to_string();
+    }
+    let bytes = s.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' && i + 1 < bytes.len() {
+            match bytes[i + 1] {
+                b'\\' => {
+                    out.push(b'\\');
+                    i += 2;
+                }
+                b'"' => {
+                    out.push(b'"');
+                    i += 2;
+                }
+                b't' => {
+                    out.push(b'\t');
+                    i += 2;
+                }
+                b'n' => {
+                    out.push(b'\n');
+                    i += 2;
+                }
+                b'r' => {
+                    out.push(b'\r');
+                    i += 2;
+                }
+                b'0'..=b'3'
+                    if i + 3 < bytes.len()
+                        && (b'0'..=b'7').contains(&bytes[i + 2])
+                        && (b'0'..=b'7').contains(&bytes[i + 3]) =>
+                {
+                    let val = (bytes[i + 1] - b'0') * 64
+                        + (bytes[i + 2] - b'0') * 8
+                        + (bytes[i + 3] - b'0');
+                    out.push(val);
+                    i += 4;
+                }
+                other => {
+                    out.push(b'\\');
+                    out.push(other);
+                    i += 2;
+                }
+            }
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 fn strip_diff_prefix(path: &str) -> String {
     let trimmed = path.trim();
     if trimmed == "/dev/null" {
         return "/dev/null".to_string();
     }
-    let unquoted = trimmed
-        .strip_prefix('"')
-        .and_then(|s| s.strip_suffix('"'))
-        .unwrap_or(trimmed);
-    let normalized = unquoted.replace('\\', "/");
+    let (unquoted, was_quoted) = match trimmed.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
+        Some(inner) => (inner, true),
+        None => (trimmed, false),
+    };
+    let decoded = if was_quoted {
+        unescape_git_path(unquoted)
+    } else {
+        unquoted.to_string()
+    };
+    let normalized = decoded.replace('\\', "/");
     let without_ab = normalized
         .strip_prefix("a/")
         .or_else(|| normalized.strip_prefix("b/"))
@@ -133,8 +194,18 @@ fn parse_diff_git_header(line: &str) -> Option<(String, String)> {
             .unwrap_or(b_part);
         return Some((strip_diff_prefix(a), strip_diff_prefix(b)));
     }
-    // Handle unquoted paths with spaces: `a/my dir/foo.rs b/my dir/foo.rs`
-    if let Some(idx) = rest.find(" b/") {
+    // Handle unquoted paths with spaces (including paths containing literal ` b/`):
+    // prefer a balanced `a/<p> b/<p>` split when present, otherwise use the last ` b/`.
+    for (idx, _) in rest.match_indices(" b/") {
+        let a = &rest[..idx];
+        let b = &rest[idx + 1..];
+        let ap = strip_diff_prefix(a);
+        let bp = strip_diff_prefix(b);
+        if ap == bp {
+            return Some((ap, bp));
+        }
+    }
+    if let Some(idx) = rest.rfind(" b/") {
         let a = &rest[..idx];
         let b = &rest[idx + 1..];
         return Some((strip_diff_prefix(a), strip_diff_prefix(b)));

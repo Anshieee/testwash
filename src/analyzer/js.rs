@@ -83,8 +83,24 @@ fn is_suppression_comment(text: &str) -> Option<&'static str> {
 }
 
 fn is_skip_or_only_callee(func_text: &str) -> bool {
-    matches!(func_text, "xtest" | "xit" | "xdescribe")
-        || func_text.ends_with(".skip")
+    matches!(
+        func_text,
+        "xtest"
+            | "xit"
+            | "xdescribe"
+            | "it[\"skip\"]"
+            | "it['skip']"
+            | "test[\"skip\"]"
+            | "test['skip']"
+            | "describe[\"skip\"]"
+            | "describe['skip']"
+            | "it[\"only\"]"
+            | "it['only']"
+            | "test[\"only\"]"
+            | "test['only']"
+            | "describe[\"only\"]"
+            | "describe['only']"
+    ) || func_text.ends_with(".skip")
         || func_text.ends_with(".skip.each")
         || func_text.ends_with(".each.skip")
         || func_text.ends_with(".only")

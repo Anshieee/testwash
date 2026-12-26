@@ -80,20 +80,31 @@ fn collect_inline_allow_lines(files: &[FileDiff]) -> BTreeSet<(String, usize)> {
 fn is_tautology_line(content: &str) -> bool {
     let norm = normalize_ws(content);
     let t = norm.trim().trim_end_matches(';');
+    let compact = t.replace(' ', "");
+    if let Some(rest) = t.strip_prefix("assert ") {
+        let head = rest.split(',').next().unwrap_or(rest).trim();
+        let head_unparen = head
+            .strip_prefix('(')
+            .and_then(|s| s.strip_suffix(')'))
+            .unwrap_or(head)
+            .trim();
+        let hc = head_unparen.replace(' ', "");
+        if matches!(hc.as_str(), "True" | "1==1" | "0==0" | "True==True") {
+            return true;
+        }
+    }
     matches!(
-        t,
-        "assert True"
-            | "assert 1 == 1"
-            | "assert 0 == 0"
-            | "assert!(true)"
-            | "assert_eq!(1, 1)"
-            | "assert_eq!(true, true)"
+        compact.as_str(),
+        "assert!(true)"
+            | "assert_eq!(1,1)"
+            | "assert_eq!((1),(1))"
+            | "assert_eq!(true,true)"
             | "expect(true).toBe(true)"
             | "expect(1).toBe(1)"
             | "expect(true).toEqual(true)"
-            | "assert.True(t, true)"
-            | "require.True(t, true)"
-            | "assert.Equal(t, 1, 1)"
+            | "assert.True(t,true)"
+            | "require.True(t,true)"
+            | "assert.Equal(t,1,1)"
     ) || {
         // Check self-comparison like `assert_eq!(x, x)`
         if let Some(inner) = t
@@ -101,8 +112,8 @@ fn is_tautology_line(content: &str) -> bool {
             .and_then(|s| s.strip_suffix(')'))
         {
             if let Some((a, b)) = inner.split_once(',') {
-                let a = a.trim();
-                let b = b.trim();
+                let a = a.trim().trim_matches(|c| c == '(' || c == ')').trim();
+                let b = b.trim().trim_matches(|c| c == '(' || c == ')').trim();
                 !a.is_empty() && a == b
             } else {
                 false
@@ -113,8 +124,23 @@ fn is_tautology_line(content: &str) -> bool {
     }
 }
 
-fn is_empty_test_body_line(lang: Language, line: &str, next_added: Option<&str>) -> bool {
+fn is_empty_test_body_line(
+    lang: Language,
+    line: &str,
+    rest_added: &[&crate::diff::DiffLine],
+) -> bool {
     let t = normalize_ws(line);
+    let next_sig = rest_added
+        .iter()
+        .filter(|dl| dl.kind == LineKind::Added)
+        .map(|dl| dl.content.trim())
+        .find(|s| {
+            !s.is_empty()
+                && !s.starts_with('#')
+                && !s.starts_with("//")
+                && !(s.starts_with("\"\"\"") && s.ends_with("\"\"\"") && s.len() >= 6)
+                && !(s.starts_with("'''") && s.ends_with("'''") && s.len() >= 6)
+        });
     match lang {
         Language::Rust => {
             t.starts_with("fn ")
@@ -128,19 +154,23 @@ fn is_empty_test_body_line(lang: Language, line: &str, next_added: Option<&str>)
                 && (t.ends_with("{}") || t.ends_with("{ }"))
         }
         Language::JavaScript | Language::TypeScript | Language::Tsx => {
-            (t.starts_with("it(") || t.starts_with("test("))
-                && (t.contains("() => {}")
-                    || t.contains("() => { }")
-                    || t.contains("() => { /*")
-                    || t.contains("function() {}")
-                    || t.contains("function () {}"))
+            let is_test = t.starts_with("it(") || t.starts_with("test(");
+            if !is_test {
+                return false;
+            }
+            t.contains("() => {}")
+                || t.contains("() => { }")
+                || t.contains("() => { /*")
+                || t.contains("async () => {}")
+                || t.contains("async () => { }")
+                || t.contains("function() {}")
+                || t.contains("function () {}")
+                || ((t.ends_with("=> {") || t.ends_with(") {"))
+                    && matches!(next_sig, Some("});") | Some("})")))
         }
         Language::Python => {
             if t.starts_with("def test_") && t.ends_with(':') {
-                if let Some(next) = next_added {
-                    let nt = next.trim();
-                    return matches!(nt, "pass" | "..." | "Ellipsis");
-                }
+                return matches!(next_sig, Some("pass") | Some("...") | Some("Ellipsis"));
             }
             false
         }
@@ -183,11 +213,9 @@ fn collect_deep_findings(files: &[FileDiff]) -> Vec<Finding> {
                         evidence: trimmed.to_string(),
                     });
                 }
-                let next_added = lines
-                    .get(i + 1)
-                    .filter(|n| n.kind == LineKind::Added)
-                    .map(|n| n.content.as_str());
-                if is_empty_test_body_line(lang, trimmed, next_added) {
+                let rest_added: Vec<&crate::diff::DiffLine> =
+                    lines[i + 1..].iter().take(6).collect();
+                if is_empty_test_body_line(lang, trimmed, &rest_added) {
                     out.push(Finding {
                         rule_id: "deep/empty-test-body".to_string(),
                         severity: Severity::Error,

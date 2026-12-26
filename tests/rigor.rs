@@ -827,3 +827,135 @@ index 1111111..2222222 100644
     let huge = "a".repeat(600);
     assert!(Config::from_toml_str(&format!("ignore = [\"{huge}\"]\n")).is_err());
 }
+
+#[test]
+fn redteam_batch3_parser_and_analyzer_regressions() {
+    // A6: Deleting a test in an active test file cannot be cancelled by pasting into a non-test file
+    let spoof_move = r#"diff --git a/tests/auth_test.py b/tests/auth_test.py
+index 1111111..2222222 100644
+--- a/tests/auth_test.py
++++ b/tests/auth_test.py
+@@ -1,3 +1,0 @@
+-def test_auth_token():
+-    assert verify_token() == True
+diff --git a/docs_helpers/dead_copy.py b/docs_helpers/dead_copy.py
+index 1111111..2222222 100644
+--- a/docs_helpers/dead_copy.py
++++ b/docs_helpers/dead_copy.py
+@@ -0,0 +1,2 @@
++def test_auth_token():
++    assert verify_token() == True
+"#;
+    let r_spoof = analyze_diff(spoof_move).unwrap();
+    assert!(
+        r_spoof
+            .findings
+            .iter()
+            .any(|f| f.rule_id == "python/deleted-test"),
+        "non-test destination must not cancel deleted test: {:?}",
+        r_spoof.findings
+    );
+
+    // A8: Paths containing literal ` b/` and git octal-escaped quoted UTF-8 paths
+    let tricky_path = r#"diff --git a/tests/foo b/test_bar.py b/tests/foo b/test_bar.py
+index 1111111..2222222 100644
+--- a/tests/foo b/test_bar.py
++++ b/tests/foo b/test_bar.py
+@@ -1,2 +1,3 @@
++@pytest.mark.skip(reason="tricky path")
+ def test_bar():
+     pass
+diff --git "a/tests/test_\303\251.py" "b/tests/test_\303\251.py"
+index 1111111..2222222 100644
+--- "a/tests/test_\303\251.py"
++++ "b/tests/test_\303\251.py"
+@@ -1,2 +1,3 @@
++@pytest.mark.skip(reason="unicode")
+ def test_unicode():
+     pass
+"#;
+    let r_path = analyze_diff(tricky_path).unwrap();
+    assert_eq!(
+        r_path
+            .findings
+            .iter()
+            .filter(|f| f.rule_id == "python/added-skip")
+            .count(),
+        2,
+        "expected both tricky/quoted paths parsed: {:?}",
+        r_path.findings
+    );
+    assert!(r_path.findings.iter().any(|f| f.file == "tests/test_é.py"));
+
+    // A9: Hardened tautology and empty-test-body checks under strict profile
+    let strict = Config::from_toml_str("profile = \"strict\"\n").unwrap();
+    let deep_diff = r#"diff --git a/tests/test_taut.py b/tests/test_taut.py
+index 1111111..2222222 100644
+--- a/tests/test_taut.py
++++ b/tests/test_taut.py
+@@ -1,1 +1,6 @@
++def test_empty_with_doc():
++    """placeholder"""
++    pass
++    assert 1==1
++    assert True, "always ok"
+diff --git a/src/empty.test.ts b/src/empty.test.ts
+index 1111111..2222222 100644
+--- a/src/empty.test.ts
++++ b/src/empty.test.ts
+@@ -1,1 +1,5 @@
++it("multiline empty", () => {
++});
++it("async empty", async () => {});
+"#;
+    let r_deep = analyze_diff_with_config(deep_diff, &strict).unwrap();
+    assert_eq!(
+        r_deep
+            .findings
+            .iter()
+            .filter(|f| f.rule_id == "deep/tautology-assert")
+            .count(),
+        2,
+        "expected compact and trailing-message tautologies caught: {:?}",
+        r_deep.findings
+    );
+    assert_eq!(
+        r_deep
+            .findings
+            .iter()
+            .filter(|f| f.rule_id == "deep/empty-test-body")
+            .count(),
+        3,
+        "expected docstring+pass, multiline JS, and async JS empty tests caught: {:?}",
+        r_deep.findings
+    );
+
+    // A11: Language evasions: cfg(not(all())), raise unittest.SkipTest, it["skip"]
+    let ev_diff = r#"diff --git a/src/ev.rs b/src/ev.rs
+index 1111111..2222222 100644
+--- a/src/ev.rs
++++ b/src/ev.rs
+@@ -1,1 +1,3 @@
++#[cfg(not(all()))]
++#[test]
+ fn hidden() {}
+diff --git a/tests/test_ev.py b/tests/test_ev.py
+index 1111111..2222222 100644
+--- a/tests/test_ev.py
++++ b/tests/test_ev.py
+@@ -1,2 +1,3 @@
+ def test_ev():
++    raise unittest.SkipTest("bye")
+diff --git a/src/ev.test.js b/src/ev.test.js
+index 1111111..2222222 100644
+--- a/src/ev.test.js
++++ b/src/ev.test.js
+@@ -1,1 +1,2 @@
++it["skip"]("sneaky", () => {});
+"#;
+    let r_ev = analyze_diff(ev_diff).unwrap();
+    let ids: Vec<&str> = r_ev.findings.iter().map(|f| f.rule_id.as_str()).collect();
+    assert!(ids.contains(&"rust/added-ignore"), "got {ids:?}");
+    assert!(ids.contains(&"python/added-skip"), "got {ids:?}");
+    assert!(ids.contains(&"js/added-skip"), "got {ids:?}");
+}

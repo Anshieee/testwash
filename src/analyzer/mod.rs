@@ -97,18 +97,22 @@ pub fn analyze_files(files: &[FileDiff]) -> Result<Vec<Finding>> {
             .entry(bucket.to_string())
             .or_default()
             .extend(res.removed_tests);
-        added_tests_by_lang
-            .entry(bucket.to_string())
-            .or_default()
-            .extend(res.added_tests);
         removed_asserts_by_lang
             .entry(bucket.to_string())
             .or_default()
             .extend(res.removed_asserts);
-        added_asserts_by_lang
-            .entry(bucket.to_string())
-            .or_default()
-            .extend(res.added_asserts);
+        // Only allow active test destinations to cancel deleted tests/assertions across files.
+        // Rust allows inline `#[cfg(test)]` unit tests in any `.rs` file; Python/JS/Go discover tests by path.
+        if lang == Language::Rust || is_test_path(file.path()) {
+            added_tests_by_lang
+                .entry(bucket.to_string())
+                .or_default()
+                .extend(res.added_tests);
+            added_asserts_by_lang
+                .entry(bucket.to_string())
+                .or_default()
+                .extend(res.added_asserts);
+        }
     }
 
     // Cross-file cancellation so moving a test or assertion from file A -> file B is clean.

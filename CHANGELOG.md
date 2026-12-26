@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.0] - 2026-12-26
+
+### Security
+
+- **Cross-file cancellation hardening:** only active test files (`is_test_path`) can cancel deleted tests or assertions across files, preventing spoofing via dead copies in non-test files.
+- **Git diff path parsing:** added C-style octal/escape decoding for quoted non-ASCII paths (e.g., `tests/test_\303\251.py`) and balanced matching for paths literally containing `" b/"`.
+- **Hardened `strict` deep checks:** `deep/tautology-assert` now catches compact spacing (`assert 1==1`), extra parens, and trailing messages (`assert True, "ok"`). `deep/empty-test-body` now catches Python `pass` after comments/docstrings, JS `async () => {}`, and multiline empty `it("...", () => {\n})`.
+- **Language evasion fixes:** catches Rust `#[cfg(not(all()))]`, Python `raise unittest.SkipTest(...)` / `SkipTest(...)`, and JS/TS bracket-indexed `it["skip"]` / `test["only"]` / `describe["skip"]`.
+
 ## [0.9.0] - 2026-12-26
 
 ### Security

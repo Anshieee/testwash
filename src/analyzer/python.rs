@@ -75,7 +75,12 @@ fn is_skip_decorator(text: &str) -> bool {
 fn is_skip_call(callee: &str) -> bool {
     matches!(
         callee,
-        "pytest.skip" | "unittest.skip" | "self.skipTest" | "skipTest"
+        "pytest.skip"
+            | "unittest.skip"
+            | "unittest.SkipTest"
+            | "SkipTest"
+            | "self.skipTest"
+            | "skipTest"
     )
 }
 

@@ -58,7 +58,7 @@ fn classify_attribute(attr_node: Node<'_>, src: &[u8]) -> Option<AttrKind> {
                 if full == "cfg(test)" {
                     return Some(AttrKind::Test);
                 }
-                if full == "cfg(false)" || full == "cfg(any())" {
+                if full == "cfg(false)" || full == "cfg(any())" || full == "cfg(not(all()))" {
                     return Some(AttrKind::Ignore);
                 }
             }
