@@ -40,6 +40,9 @@ jobs:
           python3 -c 'import json; txt = open("testwash.hook.json").read().strip(); assert len(txt.splitlines()) == 1; d = json.loads(txt); assert d["decision"] in ("allow", "block")'
           python3 -c 'import json; d = json.load(open("testwash.baseline.json")); assert d["version"] == 1 and isinstance(d["entries"], list)'
 
+      - name: Verify report preview SVG is up to date
+        run: python3 scripts/gen_report_preview.py --check
+
   test:
     strategy:
       fail-fast: false

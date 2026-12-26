@@ -8,7 +8,7 @@ Fast, zero-LLM, cross-language **test-weakening CI gate** written in Rust with `
 
 `testwash` scans a `git diff` (via file, stdin, or `--base`/`--head`) and catches deleted tests, newly skipped tests, lint/type suppressions, swallowed errors, loosened tolerances, and weakened assertions across **Rust**, **Python**, **TypeScript/JavaScript**, **Go**, **Java**, and **C#/.NET** — using real AST parsing so string literals, docstrings, comments, and moved/reformatted tests don't trigger false positives.
 
-![testwash standalone offline HTML report showing findings across TypeScript, Rust, and Python](docs/report-preview.png)
+![testwash standalone offline HTML report showing findings across TypeScript, Rust, and Python](docs/report-preview.svg)
 
 *Generated locally with `testwash --demo --format html --output report.html` (zero JS, zero network requests, strict CSP `default-src 'none'`). Notice `src/math.rs` (`assert_eq!(add(2, 2), 5)` → `4`) is cleanly ignored.*
 
@@ -172,7 +172,7 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
   with:
     fetch-depth: 0
 
-- uses: Echolonius/testwash@v0.12.0
+- uses: Echolonius/testwash@v0.14.1
   with:
     format: sarif
     sarif-file: testwash.sarif
@@ -185,7 +185,7 @@ After installing `testwash` (`install.sh`, `install.ps1`, or `cargo install test
 ```yaml
 repos:
   - repo: https://github.com/Echolonius/testwash
-    rev: v0.14.0
+    rev: v0.14.1
     hooks:
       - id: testwash
 ```
@@ -193,7 +193,7 @@ repos:
 ### Post findings as a PR comment (Markdown)
 
 ```yaml
-- uses: Echolonius/testwash@v0.14.0
+- uses: Echolonius/testwash@v0.14.1
   id: tw
   continue-on-error: true
   with:

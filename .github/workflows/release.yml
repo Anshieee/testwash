@@ -136,3 +136,31 @@ jobs:
             exit 0
           fi
           cargo publish --locked
+
+  update-preview:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: testwash-linux-x86_64
+          path: preview-art
+
+      - name: Regenerate report preview SVG and sync README versions
+        run: |
+          tar -xzf preview-art/testwash-linux-x86_64.tar.gz -C preview-art
+          chmod +x preview-art/testwash
+          python3 scripts/gen_report_preview.py --bin preview-art/testwash --sync-readme
+          if [ -n "$(git status --porcelain docs/report-preview.svg README.md)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add docs/report-preview.svg README.md
+            git commit -m "chore: update report preview SVG and README pins for ${{ github.ref_name }} [skip ci]"
+            git push origin main
+          fi
