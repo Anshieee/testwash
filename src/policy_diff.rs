@@ -103,6 +103,23 @@ fn extract_quoted_strings(s: &str) -> Vec<String> {
     out
 }
 
+fn parse_toml_usize(val: &str) -> Option<usize> {
+    let cleaned: String = val.trim().chars().filter(|&c| c != '_').collect();
+    cleaned.parse::<usize>().ok()
+}
+
+fn route_dotted_key(section: Section, raw_key: &str) -> (Section, String) {
+    if section == Section::Root {
+        if let Some(rest) = raw_key.strip_prefix("languages.") {
+            return (Section::Languages, unquote(rest));
+        }
+        if let Some(rest) = raw_key.strip_prefix("rules.") {
+            return (Section::Rules, unquote(rest));
+        }
+    }
+    (section, raw_key.to_string())
+}
+
 fn parse_kv(code: &str, line: usize) -> Option<KeyValue> {
     // Split on first `=` outside quotes.
     let bytes = code.as_bytes();
@@ -196,6 +213,7 @@ pub fn analyze_file(file: &FileDiff) -> Vec<Finding> {
     let mut added_langs: BTreeMap<String, KeyValue> = BTreeMap::new();
     let mut removed_ignores: BTreeSet<String> = BTreeSet::new();
     let mut added_ignores: Vec<(String, usize, String)> = Vec::new();
+    let mut context_strict = false;
 
     for hunk in &file.hunks {
         let mut section = Section::Root;
@@ -254,7 +272,14 @@ pub fn analyze_file(file: &FileDiff) -> Vec<Finding> {
                 continue;
             }
 
-            match (section, dl.kind) {
+            let (eff_section, eff_key) = route_dotted_key(section, &kv.key);
+            let kv = KeyValue {
+                key: eff_key,
+                value: kv.value,
+                line: kv.line,
+            };
+
+            match (eff_section, dl.kind) {
                 (Section::Root, LineKind::Removed) => {
                     removed_root.insert(kv.key.clone(), kv);
                 }
@@ -273,6 +298,11 @@ pub fn analyze_file(file: &FileDiff) -> Vec<Finding> {
                 (Section::Languages, LineKind::Added) => {
                     added_langs.insert(kv.key.clone(), kv);
                 }
+                (Section::Root, LineKind::Context)
+                    if kv.key == "profile" && profile_rank(&kv.value) == Some(2) =>
+                {
+                    context_strict = true;
+                }
                 _ => {}
             }
         }
@@ -280,7 +310,7 @@ pub fn analyze_file(file: &FileDiff) -> Vec<Finding> {
 
     let mut findings = Vec::new();
 
-    // 1. profile downgraded (strict -> standard/fast, standard -> fast)
+    // 1. profile downgraded (strict -> standard/fast, standard -> fast, or deleted strict)
     if let Some(new_kv) = added_root.get("profile") {
         let old_rank = removed_root
             .get("profile")
@@ -298,6 +328,18 @@ pub fn analyze_file(file: &FileDiff) -> Vec<Finding> {
                     &format!("profile = {}", new_kv.value),
                 ));
             }
+        }
+    } else if let Some(old_kv) = removed_root.get("profile") {
+        if profile_rank(&old_kv.value).is_some_and(|r| r > 1) {
+            findings.push(make_finding(
+                path,
+                old_kv.line,
+                format!(
+                    "Policy `profile = \"{}\"` was removed (reverts to `standard`)",
+                    unquote(&old_kv.value)
+                ),
+                &format!("profile = {}", old_kv.value),
+            ));
         }
     }
 
@@ -322,12 +364,17 @@ pub fn analyze_file(file: &FileDiff) -> Vec<Finding> {
         }
     }
 
-    // 3. allow_inline_comments flipped false -> true (or added as true when removed wasn't true)
-    if let Some(new_kv) = added_root.get("allow_inline_comments") {
-        let old_val = removed_root
-            .get("allow_inline_comments")
-            .map(|kv| kv.value.as_str());
-        if new_kv.value == "true" && old_val == Some("false") {
+    // 3. allow_inline_comments flipped false -> true, deleted false, or added true under strict
+    let strict_in_diff = context_strict
+        || added_root
+            .get("profile")
+            .or_else(|| removed_root.get("profile"))
+            .is_some_and(|kv| profile_rank(&kv.value) == Some(2));
+    match (
+        removed_root.get("allow_inline_comments"),
+        added_root.get("allow_inline_comments"),
+    ) {
+        (Some(old_kv), Some(new_kv)) if old_kv.value == "false" && new_kv.value == "true" => {
             findings.push(make_finding(
                 path,
                 new_kv.line,
@@ -335,15 +382,33 @@ pub fn analyze_file(file: &FileDiff) -> Vec<Finding> {
                 "allow_inline_comments = true",
             ));
         }
+        (Some(old_kv), None) if old_kv.value == "false" => {
+            findings.push(make_finding(
+                path,
+                old_kv.line,
+                "Policy removed `allow_inline_comments = false`".to_string(),
+                "allow_inline_comments = false",
+            ));
+        }
+        (None, Some(new_kv)) if new_kv.value == "true" && strict_in_diff => {
+            findings.push(make_finding(
+                path,
+                new_kv.line,
+                "Policy enabled `allow_inline_comments = true` under `strict` profile".to_string(),
+                "allow_inline_comments = true",
+            ));
+        }
+        _ => {}
     }
 
     // 4. max_errors / max_warnings raised or removed
     for key in ["max_errors", "max_warnings"] {
         match (removed_root.get(key), added_root.get(key)) {
             (Some(old_kv), Some(new_kv)) => {
-                if let (Ok(old_n), Ok(new_n)) =
-                    (old_kv.value.parse::<usize>(), new_kv.value.parse::<usize>())
-                {
+                if let (Some(old_n), Some(new_n)) = (
+                    parse_toml_usize(&old_kv.value),
+                    parse_toml_usize(&new_kv.value),
+                ) {
                     if new_n > old_n {
                         findings.push(make_finding(
                             path,
@@ -548,5 +613,49 @@ index 1111111..2222222 100644
  ]
 ";
         assert!(run(diff).is_empty());
+    }
+
+    #[test]
+    fn flags_dotted_keys_deleted_strict_and_numeric_underscores() {
+        let diff = "\
+diff --git a/testwash.toml b/testwash.toml
+index 1111111..2222222 100644
+--- a/testwash.toml
++++ b/testwash.toml
+@@ -1,4 +1,4 @@
+-profile = \"strict\"
+-allow_inline_comments = false
+-max_errors = 10
++max_errors = 1_000
++languages.rust = false
++rules.\"python/broad-except\" = \"off\"
+";
+        let findings = run(diff);
+        assert_eq!(findings.len(), 5, "got: {findings:?}");
+        assert!(findings.iter().any(|f| f.message.contains("strict")));
+        assert!(findings
+            .iter()
+            .any(|f| f.message.contains("allow_inline_comments")));
+        assert!(findings.iter().any(|f| f.message.contains("10 to 1000")));
+        assert!(findings.iter().any(|f| f.message.contains("rust")));
+        assert!(findings
+            .iter()
+            .any(|f| f.message.contains("python/broad-except")));
+    }
+
+    #[test]
+    fn flags_adding_inline_allow_under_strict_profile() {
+        let diff = "\
+diff --git a/testwash.toml b/testwash.toml
+index 1111111..2222222 100644
+--- a/testwash.toml
++++ b/testwash.toml
+@@ -1,1 +1,2 @@
+ profile = \"strict\"
++allow_inline_comments = true
+";
+        let findings = run(diff);
+        assert_eq!(findings.len(), 1, "got: {findings:?}");
+        assert!(findings[0].message.contains("allow_inline_comments"));
     }
 }

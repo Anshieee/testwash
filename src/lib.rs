@@ -257,7 +257,17 @@ fn collect_diff_hygiene_findings(files: &[FileDiff]) -> Vec<Finding> {
     let mut out = Vec::new();
     for file in files {
         let path = file.path();
-        if diff::is_policy_path(path) {
+        let renamed_from_policy = file
+            .renamed_from
+            .as_deref()
+            .is_some_and(diff::is_policy_path);
+        let is_policy = diff::is_policy_path(path);
+        if is_policy || renamed_from_policy {
+            let report_path = if is_policy {
+                path
+            } else {
+                file.renamed_from.as_deref().unwrap_or(path)
+            };
             let line = file
                 .hunks
                 .first()
@@ -272,14 +282,34 @@ fn collect_diff_hygiene_findings(files: &[FileDiff]) -> Vec<Finding> {
                 rule_id: "diff/policy-modified".to_string(),
                 severity: Severity::Warning,
                 language: Language::Yaml,
-                file: path.to_string(),
+                file: report_path.to_string(),
                 line,
                 message: format!(
-                    "Policy/baseline file `{path}` was modified — verify checks were not weakened"
+                    "Policy/baseline file `{report_path}` was modified — verify checks were not weakened"
                 ),
-                evidence: path.to_string(),
+                evidence: report_path.to_string(),
             });
-            out.extend(policy_diff::analyze_file(file));
+            if (is_policy && file.is_deleted) || (renamed_from_policy && !is_policy) {
+                let reason = if file.is_deleted {
+                    format!("Policy/baseline file `{report_path}` was deleted")
+                } else {
+                    format!(
+                        "Policy/baseline file `{report_path}` was renamed to non-policy path `{path}`"
+                    )
+                };
+                out.push(Finding {
+                    rule_id: "diff/policy-weakened".to_string(),
+                    severity: Severity::Error,
+                    language: Language::Yaml,
+                    file: report_path.to_string(),
+                    line,
+                    message: reason,
+                    evidence: format!("{report_path} -> {path}"),
+                });
+            }
+            if is_policy {
+                out.extend(policy_diff::analyze_file(file));
+            }
         }
         if is_test_path(path) && !file.truncated_lines.is_empty() {
             let lang = Language::from_path(path).unwrap_or(Language::Python);

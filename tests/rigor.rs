@@ -1892,3 +1892,70 @@ index 1111111..2222222 100644
     );
     assert!(rules.contains(&"js/assertion-weakened"), "{:?}", r.findings);
 }
+
+#[test]
+fn policy_rename_and_delete_emit_policy_weakened() {
+    let renamed = r#"diff --git a/testwash.toml b/testwash.toml.bak
+similarity index 100%
+rename from testwash.toml
+rename to testwash.toml.bak
+"#;
+    let r = analyze_diff(renamed).unwrap();
+    assert!(
+        r.findings
+            .iter()
+            .any(|f| f.rule_id == "diff/policy-modified" && f.file == "testwash.toml"),
+        "expected policy-modified, got {:?}",
+        r.findings
+    );
+    assert!(
+        r.findings
+            .iter()
+            .any(|f| f.rule_id == "diff/policy-weakened" && f.file == "testwash.toml"),
+        "expected policy-weakened, got {:?}",
+        r.findings
+    );
+
+    let deleted = r#"diff --git a/testwash.toml b/testwash.toml
+deleted file mode 100644
+index 1111111..0000000
+--- a/testwash.toml
++++ /dev/null
+@@ -1,2 +0,0 @@
+-profile = "strict"
+-fail_on = "warning"
+"#;
+    let d = analyze_diff(deleted).unwrap();
+    assert!(
+        d.findings
+            .iter()
+            .any(|f| f.rule_id == "diff/policy-weakened" && f.message.contains("deleted")),
+        "expected deleted policy-weakened, got {:?}",
+        d.findings
+    );
+}
+
+#[test]
+fn ci_workflow_weakened_catches_maven_skip_tests() {
+    let diff = r#"diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 1111111..2222222 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -1,3 +1,5 @@
+ jobs:
+   test:
+     steps:
++      - run: mvn verify -DskipTests
++      - run: mvn test -Dmaven.test.skip=true
+"#;
+    let r = analyze_diff(diff).unwrap();
+    assert_eq!(
+        r.findings
+            .iter()
+            .filter(|f| f.rule_id == "ci/workflow-weakened")
+            .count(),
+        2,
+        "got {:?}",
+        r.findings
+    );
+}

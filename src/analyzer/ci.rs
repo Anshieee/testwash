@@ -79,6 +79,8 @@ fn is_weakening_ci_line(line: &str) -> Option<&'static str> {
         Some("--collect-only")
     } else if lower.contains("--no-run") {
         Some("--no-run")
+    } else if lower.contains("-dskiptests") || lower.contains("-dmaven.test.skip=true") {
+        Some("-DskipTests")
     } else if lower.contains("go test") && lower.contains("-run ^$") {
         Some("go test -run ^$")
     } else {
