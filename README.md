@@ -8,29 +8,27 @@ Fast, zero-LLM, cross-language **test-weakening CI gate** written in Rust with `
 
 `testwash` scans a `git diff` (via file, stdin, or `--base`/`--head`) and catches deleted tests, newly skipped tests, lint/type suppressions, swallowed errors, loosened tolerances, and weakened assertions across **Rust**, **Python**, **TypeScript/JavaScript**, **Go**, **Java**, and **C#/.NET** — using real AST parsing so string literals, docstrings, comments, and moved/reformatted tests don't trigger false positives.
 
-![testwash standalone offline HTML report showing findings across TypeScript, Rust, and Python](docs/report-preview.svg)
+![testwash standalone offline HTML report showing findings across multiple languages](docs/report-preview.svg)
 
 *Generated locally with `testwash --demo --format html --output report.html` (zero JS, zero network requests, strict CSP `default-src 'none'`). Notice `src/math.rs` (`assert_eq!(add(2, 2), 5)` → `4`) is cleanly ignored.*
 
-## Reproducible Benchmark (v0.13.0)
+## Reproducible Benchmark (v0.14.1+)
 
-Measured on the standalone stripped release binary (**`6.88 MB`** on Windows GNU, zero runtime, zero network, zero LLM) across **37 patches** (**10 checked-in adversarial AI-agent weakening patches** + **27 unique real merged OSS pull requests**, all SHA-256 pinned in [`benchmarks/manifest.json`](benchmarks/manifest.json)):
+The benchmark manifest ([`benchmarks/manifest.json`](benchmarks/manifest.json)) tracks **60 patches**: **14 checked-in adversarial AI-agent weakening patches** across all 6 languages + CI + policy (**14/14 caught, 100.0% recall, 4.12 ms p50 / 5.76 ms p95**) and **46 SHA-256-pinned real merged OSS pull requests**.
 
-| Metric | Measured Result (`--fail-on error`) |
-| --- | --- |
-| **Evaluated** | **37** (`TP=11, FN=0, FP=1, TN=25`, 0 checksum failures) |
-| **Recall (catch rate)** | **100.0%** *(10/10 adversarial + `cli/cli#15428`)* |
-| **Precision** | **91.7%** |
-| **False-positive rate** | **3.8%** *(1/26 clean PRs: `gin-gonic/gin#5015`)* |
-| **Latency (p50 / p95 / max)** | **10.26 ms / 67.42 ms / 113.22 ms** *(incl. process spawn)* |
+**Baseline suite (v0.13.0, 37 patches: 10 adversarial + 27 real PRs, `--fail-on error`):**
 
-Per-repository breakdown (real-world PRs):
+- `TP=11, FN=0, FP=1, TN=25` (**100.0% recall**, **91.7% precision**, **3.8% FP rate**)
+- `clap-rs/clap` (Rust): 0/5 FP · `pytest-dev/pytest` (Python): 0/5 FP · `vitest-dev/vitest` (TS): 0/5 FP
+- `cli/cli` (Go): 5/5 clean + `#15428` caught · `gin-gonic/gin` (Go): 5/6 clean *(1 refactor flag on `#5015`)*
 
-- `clap-rs/clap` (Rust): 0 of 5 false positives
-- `pytest-dev/pytest` (Python): 0 of 5 false positives *(1 conditional `skipif` warning on `#15699`)*
-- `vitest-dev/vitest` (TypeScript): 0 of 5 false positives
-- `cli/cli` (Go): 5 of 5 clean PRs clean; 1 real weakening PR (`#15428`, adds 3 `t.Skip` calls + removes assertions) caught
-- `gin-gonic/gin` (Go): 5 of 6 clean *(1 `go/assertion-weakened` refactor flag on `#5015`)*
+**Additional large-repo audit (v0.14.1, 29 real merged PRs, `--fail-on error`):**
+
+- `junit-team/junit5` (Java): 0/5 FP · `dotnet/aspnetcore` (C#): 0/5 FP · `dotnet/runtime` (C#): 0/4 FP
+- `tokio-rs/tokio` (Rust): 0/5 FP · `django/django` (Python): 0/5 FP
+- `google/guava` (Java): 4/5 clean *(1 conservative refactor flag on `#9061`: `delegateString.hashCode()` → `hashCode()`)*
+
+*(19 of the Java/C# PRs are pinned in `benchmarks/manifest.json`.)*
 
 Reproduce locally (zero extra deps — stdlib Python 3):
 
@@ -158,6 +156,12 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
 | `go/deleted-test` | error | Deleted Go test function (`func Test*`, `Benchmark*`, `Fuzz*`) |
 | `go/added-skip` | error | Newly added `t.Skip` / `t.Skipf` / `t.SkipNow` / `b.Skip` |
 | `go/assertion-weakened` | error | Removed `t.Fatal` / `t.Error` / `require.*` / `assert.*` in `*_test.go` |
+| `java/deleted-test` | error | Deleted Java JUnit test method (`@Test` / `@ParameterizedTest` / `@RepeatedTest` / `@TestFactory` / `@TestTemplate`) |
+| `java/added-skip` | error | Newly added Java JUnit skip annotation (`@Disabled` / `@Ignore`) |
+| `java/assertion-weakened` | error | Removed or weakened Java JUnit assertion (`assertEquals` / `assertNotEquals` / `assertThat` / etc.) |
+| `csharp/deleted-test` | error | Deleted C# test method (`[Fact]` / `[Theory]` / `[Test]` / `[TestCase]` / `[TestMethod]`) |
+| `csharp/added-skip` | error | Newly added C# test skip (`Skip = ...` / `[Ignore]` / `Assert.Ignore`) |
+| `csharp/assertion-weakened` | error | Removed or weakened C# test assertion (`Assert.Equal` / `Assert.NotEqual` / `Assert.AreEqual` / etc.) |
 | `ci/workflow-weakened` | warning | Added `continue-on-error: true` or `|| true` in `.github/workflows/*.yml` |
 | `deep/tautology-assert` | error *(strict)* | Trivial tautology (`assert True`, `assert 1 == 1`, `assert_eq!(x, x)`, `expect(true).toBe(true)`) |
 | `deep/empty-test-body` | error *(strict)* | Empty or pass-only test body across Rust, Python, JS/TS, and Go |
@@ -272,6 +276,7 @@ testwash --no-config --stats --base origin/main
 
 - Cross-file/import JS/TS variable alias tracking is not yet resolved across files (single-file aliases like `const s = it.skip; s(...)` are caught since v0.4.0).
 - Non-trivial assertion weakenings (e.g. `assert x == 1` → `assert x > 0` or `expect(x).toBe(1)` → `toBeGreaterThan(0)`) are reported as removed assertions rather than paired weakenings.
+- Repo-specific dynamic skip registries (e.g., Django's `django_test_skips` dict in backend feature files) are not parsed as skip annotations.
 - `testwash` is a static diff guardrail — it does not execute your tests or prove runtime correctness.
 
 ## For AI Coding Agents

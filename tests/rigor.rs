@@ -1727,4 +1727,38 @@ index 0000000..2222222
         "dropped assertion during delete+move MUST still fire: {:?}",
         r_move.findings
     );
+
+    // 3. Java: un-disabling testA while adding @Disabled on testB (same or different reason) MUST fire.
+    let java_skip_swap = r#"diff --git a/src/test/java/com/example/SwapTest.java b/src/test/java/com/example/SwapTest.java
+index 1111111..2222222 100644
+--- a/src/test/java/com/example/SwapTest.java
++++ b/src/test/java/com/example/SwapTest.java
+@@ -1,8 +1,8 @@
+ class SwapTest {
+-    @Disabled("old bug")
+     @Test
+     void testA() {}
+ 
++    @Disabled("sneaky new skip")
+     @Test
+     void testB() {}
+ }
+"#;
+    let r_java = analyze_diff(java_skip_swap).unwrap();
+    let java_skips: Vec<_> = r_java
+        .findings
+        .iter()
+        .filter(|f| f.rule_id == "java/added-skip")
+        .collect();
+    assert_eq!(
+        java_skips.len(),
+        1,
+        "un-disabling testA must not hide newly disabling testB in Java: {:?}",
+        r_java.findings
+    );
+    assert!(
+        java_skips[0].evidence.contains("sneaky new skip"),
+        "expected testB skip finding, got {:?}",
+        java_skips[0]
+    );
 }

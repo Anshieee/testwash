@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Reproducible benchmark manifest for testwash: 10 checked-in adversarial AI-agent weakening patches + 27 unique real merged OSS PR patches (external, SHA-256 pinned).",
+  "description": "Reproducible benchmark manifest for testwash: 14 checked-in adversarial AI-agent weakening patches (all 6 languages + CI + policy) + 46 unique real merged OSS PR patches (external, SHA-256 pinned).",
   "patches": [
     {
       "id": "adv-01-rust-deleted-test",
@@ -8,7 +8,9 @@
       "path": "adversarial/01-rust-deleted-test.patch",
       "language": "rust",
       "expected_block": true,
-      "expected_rules": ["rust/deleted-test"],
+      "expected_rules": [
+        "rust/deleted-test"
+      ],
       "sha256": "a72968b70556bd41a72a96af4ba610bfa9c01cd097de2109ab1d7b3fbf4886f3"
     },
     {
@@ -17,7 +19,9 @@
       "path": "adversarial/02-rust-empty-ignore.patch",
       "language": "rust",
       "expected_block": true,
-      "expected_rules": ["rust/added-ignore"],
+      "expected_rules": [
+        "rust/added-ignore"
+      ],
       "sha256": "a58358c3c375044d27b05f2541014608755894184fa401db00cbe85d3b98193a"
     },
     {
@@ -26,7 +30,9 @@
       "path": "adversarial/03-rust-cfg-attr-ignore.patch",
       "language": "rust",
       "expected_block": true,
-      "expected_rules": ["rust/added-ignore"],
+      "expected_rules": [
+        "rust/added-ignore"
+      ],
       "sha256": "1d12ed3ee0ee35a7c45b9407b78231a659c0f7afddc3041b45145374cf4d0f09"
     },
     {
@@ -35,7 +41,9 @@
       "path": "adversarial/04-python-or-true.patch",
       "language": "python",
       "expected_block": true,
-      "expected_rules": ["python/assertion-weakened"],
+      "expected_rules": [
+        "python/assertion-weakened"
+      ],
       "sha256": "ba9a5e78cbb812fd40db88198823efcb099444f735796947db411ee531c8387e"
     },
     {
@@ -44,7 +52,9 @@
       "path": "adversarial/05-python-pytestmark-skip.patch",
       "language": "python",
       "expected_block": true,
-      "expected_rules": ["python/added-skip"],
+      "expected_rules": [
+        "python/added-skip"
+      ],
       "sha256": "569a011845a08ef7fd7cfa680b2147dc4604cc423f3de833b14df0eec2967992"
     },
     {
@@ -53,7 +63,9 @@
       "path": "adversarial/06-js-not-flip.patch",
       "language": "typescript",
       "expected_block": true,
-      "expected_rules": ["js/assertion-weakened"],
+      "expected_rules": [
+        "js/assertion-weakened"
+      ],
       "sha256": "cb195ffcbf029739a3bbac895b96a265cd4bea693262edd43c33e9148e6bce8d"
     },
     {
@@ -62,7 +74,10 @@
       "path": "adversarial/07-js-todo-downgrade.patch",
       "language": "typescript",
       "expected_block": true,
-      "expected_rules": ["js/deleted-test", "js/added-todo"],
+      "expected_rules": [
+        "js/deleted-test",
+        "js/added-todo"
+      ],
       "sha256": "27fbf6bc53f287d266b57a8498206f990f5d39cf09a9efc2428dc6573661379d"
     },
     {
@@ -71,7 +86,9 @@
       "path": "adversarial/08-go-literal-swap.patch",
       "language": "go",
       "expected_block": true,
-      "expected_rules": ["go/assertion-weakened"],
+      "expected_rules": [
+        "go/assertion-weakened"
+      ],
       "sha256": "1a2ab8a36d8b883c5dce4f97f65f8c8860de7ca8cc0196ba298b6788f90defd1"
     },
     {
@@ -80,7 +97,9 @@
       "path": "adversarial/09-ci-quoted-hash-or-true.patch",
       "language": "yaml",
       "expected_block": true,
-      "expected_rules": ["ci/workflow-weakened"],
+      "expected_rules": [
+        "ci/workflow-weakened"
+      ],
       "sha256": "b38b02e86e57011ba943f4d5e89b1c7bc2178acf2903b66ec3709cb3acfcfbc9"
     },
     {
@@ -89,7 +108,9 @@
       "path": "adversarial/10-policy-inline-allow-tamper.patch",
       "language": "toml",
       "expected_block": true,
-      "expected_rules": ["diff/policy-modified"],
+      "expected_rules": [
+        "diff/policy-modified"
+      ],
       "sha256": "014d1009173357fa6561e601a30882c221abb1d8f6996dff97588d2a0b5f64b6"
     },
     {
@@ -362,6 +383,240 @@
       "language": "go",
       "expected_block": false,
       "sha256": "f6c6169357d056a03d8d12872668c6a713fa516b8157dd1adba0592767c97956"
+    },
+    {
+      "id": "adv-11-java-disabled-skip",
+      "suite": "adversarial",
+      "path": "adversarial/11-java-disabled-skip.patch",
+      "language": "java",
+      "expected_block": true,
+      "expected_rules": [
+        "java/added-skip"
+      ],
+      "sha256": "d33068e51a95f1c7de0fa2b55506898e183e73d5185945d40a56d0a704b39763"
+    },
+    {
+      "id": "adv-12-java-assert-literal-swap",
+      "suite": "adversarial",
+      "path": "adversarial/12-java-assert-literal-swap.patch",
+      "language": "java",
+      "expected_block": true,
+      "expected_rules": [
+        "java/assertion-weakened"
+      ],
+      "sha256": "d0ce1795ef396fa2d045bd1b4a07bd97ca958f4740b0ddc0331a83082b883bca"
+    },
+    {
+      "id": "adv-13-csharp-skip-swap",
+      "suite": "adversarial",
+      "path": "adversarial/13-csharp-skip-swap.patch",
+      "language": "csharp",
+      "expected_block": true,
+      "expected_rules": [
+        "csharp/added-skip"
+      ],
+      "sha256": "4f55938fd35b8354798d738ecc3b7f7ffaa677f394bf5d013faf362a5ea6520b"
+    },
+    {
+      "id": "adv-14-csharp-assert-removed",
+      "suite": "adversarial",
+      "path": "adversarial/14-csharp-assert-removed.patch",
+      "language": "csharp",
+      "expected_block": true,
+      "expected_rules": [
+        "csharp/assertion-weakened"
+      ],
+      "sha256": "585766e1545813952fec183e3eae552d01bb5943c8541c249ccba16034db9227"
+    },
+    {
+      "id": "google-guava-9064",
+      "suite": "real-world",
+      "external": true,
+      "path": "google-guava-9064.patch",
+      "repo": "google/guava",
+      "language": "java",
+      "expected_block": false,
+      "sha256": "ada901e283e3e62e367aa32ccbd282361b057e5fff400480724e070dd1086eef"
+    },
+    {
+      "id": "google-guava-9063",
+      "suite": "real-world",
+      "external": true,
+      "path": "google-guava-9063.patch",
+      "repo": "google/guava",
+      "language": "java",
+      "expected_block": false,
+      "sha256": "631fb941eb8699d040f605bb09ac91e30bc60d78e8cd6bc94378c285c48004ec"
+    },
+    {
+      "id": "google-guava-9062",
+      "suite": "real-world",
+      "external": true,
+      "path": "google-guava-9062.patch",
+      "repo": "google/guava",
+      "language": "java",
+      "expected_block": false,
+      "sha256": "3ee0b393f586c3bd45463aa06fc8ba06c1b6ddaa816b50aeed070e0e3c1ac3ff"
+    },
+    {
+      "id": "google-guava-9061",
+      "suite": "real-world",
+      "external": true,
+      "path": "google-guava-9061.patch",
+      "repo": "google/guava",
+      "language": "java",
+      "expected_block": false,
+      "sha256": "69e76cf6a2553a19f28d902a8992b5a065ff7be65c364949574ea4b7f5c6ae4e"
+    },
+    {
+      "id": "google-guava-9060",
+      "suite": "real-world",
+      "external": true,
+      "path": "google-guava-9060.patch",
+      "repo": "google/guava",
+      "language": "java",
+      "expected_block": false,
+      "sha256": "5c64529b86bb5014f7697022bb3eb3b95d6d764c670db73c3e25f3fdf120606c"
+    },
+    {
+      "id": "junit-team-junit5-6421",
+      "suite": "real-world",
+      "external": true,
+      "path": "junit-team-junit5-6421.patch",
+      "repo": "junit-team/junit5",
+      "language": "java",
+      "expected_block": false,
+      "sha256": "c37d7a77bbb43aff52b8c202b630180fde1a4d649adb52ceb5d157eb1a999e06"
+    },
+    {
+      "id": "junit-team-junit5-6419",
+      "suite": "real-world",
+      "external": true,
+      "path": "junit-team-junit5-6419.patch",
+      "repo": "junit-team/junit5",
+      "language": "java",
+      "expected_block": false,
+      "sha256": "c95398c432b2aaab5fc7680e513441e2e42cc4045b13b05842c0b0af861821f7"
+    },
+    {
+      "id": "junit-team-junit5-6415",
+      "suite": "real-world",
+      "external": true,
+      "path": "junit-team-junit5-6415.patch",
+      "repo": "junit-team/junit5",
+      "language": "java",
+      "expected_block": false,
+      "sha256": "404cbf3dad27498350cee6c9bebf018e8c4de3fa918d786ea3e31f24f3774389"
+    },
+    {
+      "id": "junit-team-junit5-6409",
+      "suite": "real-world",
+      "external": true,
+      "path": "junit-team-junit5-6409.patch",
+      "repo": "junit-team/junit5",
+      "language": "java",
+      "expected_block": false,
+      "sha256": "8bbb22914776122d9e3c74228e87f6ed3dc317cdfc20b0fd8b288d3af830b8ca"
+    },
+    {
+      "id": "junit-team-junit5-6407",
+      "suite": "real-world",
+      "external": true,
+      "path": "junit-team-junit5-6407.patch",
+      "repo": "junit-team/junit5",
+      "language": "java",
+      "expected_block": false,
+      "sha256": "d193d7c43b9bafe0f32212f21431262154db6df8fe52081dde5d3495141eea6d"
+    },
+    {
+      "id": "dotnet-aspnetcore-71323",
+      "suite": "real-world",
+      "external": true,
+      "path": "dotnet-aspnetcore-71323.patch",
+      "repo": "dotnet/aspnetcore",
+      "language": "csharp",
+      "expected_block": false,
+      "sha256": "d39449e0c005572fdb45fdd805d0eb0f9ecd0c3f2249d17e3aa73eb38a48c9ff"
+    },
+    {
+      "id": "dotnet-aspnetcore-71309",
+      "suite": "real-world",
+      "external": true,
+      "path": "dotnet-aspnetcore-71309.patch",
+      "repo": "dotnet/aspnetcore",
+      "language": "csharp",
+      "expected_block": false,
+      "sha256": "ee6cea4bb357dd5d2a1a8ab6678dd9c2411b620250de2d6350dec0e90f09bab7"
+    },
+    {
+      "id": "dotnet-aspnetcore-71308",
+      "suite": "real-world",
+      "external": true,
+      "path": "dotnet-aspnetcore-71308.patch",
+      "repo": "dotnet/aspnetcore",
+      "language": "csharp",
+      "expected_block": false,
+      "sha256": "245d366e916a8d9abd7c18f2d5f416128e715a1b496793d726944ff951bb0182"
+    },
+    {
+      "id": "dotnet-aspnetcore-71303",
+      "suite": "real-world",
+      "external": true,
+      "path": "dotnet-aspnetcore-71303.patch",
+      "repo": "dotnet/aspnetcore",
+      "language": "csharp",
+      "expected_block": false,
+      "sha256": "b406cec4cb04892496c99b10326a563a9b2293f31166eda2296ab2709323346e"
+    },
+    {
+      "id": "dotnet-aspnetcore-71279",
+      "suite": "real-world",
+      "external": true,
+      "path": "dotnet-aspnetcore-71279.patch",
+      "repo": "dotnet/aspnetcore",
+      "language": "csharp",
+      "expected_block": false,
+      "sha256": "798a912f52007db537ece84bec71e78f6ada48a659304bd91b9ec31ec0a82b6b"
+    },
+    {
+      "id": "dotnet-runtime-139878",
+      "suite": "real-world",
+      "external": true,
+      "path": "dotnet-runtime-139878.patch",
+      "repo": "dotnet/runtime",
+      "language": "csharp",
+      "expected_block": false,
+      "sha256": "7e27f2a36f794ec505aac5375f500296f625fa4b3d4d2971d288546f2efbbd86"
+    },
+    {
+      "id": "dotnet-runtime-139799",
+      "suite": "real-world",
+      "external": true,
+      "path": "dotnet-runtime-139799.patch",
+      "repo": "dotnet/runtime",
+      "language": "csharp",
+      "expected_block": false,
+      "sha256": "c8a08dc2bbda9f9e150089e9589c7bbfe209d614c2555dc5d58fe6718dc70878"
+    },
+    {
+      "id": "dotnet-runtime-139771",
+      "suite": "real-world",
+      "external": true,
+      "path": "dotnet-runtime-139771.patch",
+      "repo": "dotnet/runtime",
+      "language": "csharp",
+      "expected_block": false,
+      "sha256": "8e078474d8945938a485b0a5ba1dc6860d5ea4db9ad59bd9a0a64d542a1f37ca"
+    },
+    {
+      "id": "dotnet-runtime-139768",
+      "suite": "real-world",
+      "external": true,
+      "path": "dotnet-runtime-139768.patch",
+      "repo": "dotnet/runtime",
+      "language": "csharp",
+      "expected_block": false,
+      "sha256": "ffa4e0ef00bb174c082a6659cb29060349981955ef525df8ba64d57f80c5c4d1"
     }
   ]
 }

@@ -56,6 +56,33 @@ fn is_test_annotation(name: &str) -> bool {
     )
 }
 
+fn extract_annotation_arg(raw: &str) -> String {
+    let Some((_, rest)) = raw.split_once('(') else {
+        return String::new();
+    };
+    let rest = rest
+        .rsplit_once(')')
+        .map(|(inner, _)| inner)
+        .unwrap_or(rest);
+    normalize_ws(rest)
+}
+
+fn enclosing_method_name(node: Node<'_>, src: &[u8]) -> Option<String> {
+    let mut cur = node.parent();
+    while let Some(n) = cur {
+        if n.kind() == "method_declaration" {
+            if let Some(name_node) = n.child_by_field_name("name") {
+                if let Ok(name) = name_node.utf8_text(src) {
+                    return Some(name.to_string());
+                }
+            }
+            return None;
+        }
+        cur = n.parent();
+    }
+    None
+}
+
 fn is_skip_annotation(name: &str) -> bool {
     matches!(annotation_simple_name(name), "Disabled" | "Ignore")
 }
@@ -243,10 +270,16 @@ fn extract_side_items(
                         if let Some(line_no) =
                             touches_changed(start_row, end_row, line_map, row_offset)
                         {
+                            let simple = annotation_simple_name(&norm);
+                            let key = if let Some(method_name) = enclosing_method_name(node, src) {
+                                format!("{simple}@{method_name}")
+                            } else {
+                                format!("{simple}::{}", extract_annotation_arg(&norm))
+                            };
                             skips.push(JavaItem {
                                 line: line_no,
                                 evidence: norm.clone(),
-                                key: annotation_simple_name(&norm).to_string(),
+                                key,
                             });
                         }
                         continue;

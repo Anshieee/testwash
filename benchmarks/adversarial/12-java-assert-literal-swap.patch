@@ -1,0 +1,12 @@
+diff --git a/src/test/java/com/example/HandlerTest.java b/src/test/java/com/example/HandlerTest.java
+index 1111111..2222222 100644
+--- a/src/test/java/com/example/HandlerTest.java
++++ b/src/test/java/com/example/HandlerTest.java
+@@ -1,5 +1,5 @@
+ class HandlerTest {
+     @Test
+     void healthReturnsOk() {
+-        assertEquals(200, resp.status());
++        assertEquals(200, 200);
+     }
+ }

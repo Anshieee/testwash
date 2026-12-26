@@ -1,0 +1,14 @@
+diff --git a/src/SwapTests.cs b/src/SwapTests.cs
+index 1111111..2222222 100644
+--- a/src/SwapTests.cs
++++ b/src/SwapTests.cs
+@@ -1,7 +1,7 @@
+ class SwapTests {
+-    [Fact(Skip = "old reason")]
++    [Fact]
+     public void TestA() {}
+ 
+-    [Fact]
++    [Fact(Skip = "sneaky new skip")]
+     public void TestB() {}
+ }
