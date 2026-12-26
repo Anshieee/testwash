@@ -1,0 +1,10 @@
+target
+.git
+.github
+benchmarks
+docs
+scripts
+tests
+*.md
+*.png
+*.svg

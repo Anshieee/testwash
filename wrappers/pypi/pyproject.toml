@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "testwash"
+version = "0.14.1"
+description = "Fast, zero-LLM, cross-language test-weakening CI gate (thin wrapper around the checksum-verified release binary)."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+keywords = ["testing", "ci", "tree-sitter", "diff", "sarif", "rust"]
+
+[project.urls]
+Homepage = "https://github.com/Echolonius/testwash"
+Repository = "https://github.com/Echolonius/testwash"
+
+[project.scripts]
+testwash = "testwash_cli:main"
+
+[tool.setuptools]
+py-modules = ["testwash_cli"]
