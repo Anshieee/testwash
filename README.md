@@ -77,15 +77,18 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
 | Rule ID | Severity | What it catches |
 | ------- | -------- | --------------- |
 | `rust/deleted-test` | error | Deleted `#[test]`, `#[tokio::test]`, `#[*::test]`, `#[rstest]` |
-| `rust/added-ignore` | error | Newly added `#[ignore]` / `#[ignore = "..."]` |
+| `rust/added-ignore` | error | Newly added bare `#[ignore]` or `#[cfg(false)]` |
+| `rust/added-ignore-with-reason` | warning | Newly added `#[ignore = "..."]` with a documented reason |
 | `rust/added-allow` | warning | Newly added `#[allow(...)]` |
 | `rust/assertion-weakened` | error | `assert_eq!`/`assert_ne!` weakened to `assert!` or removed |
 | `python/deleted-test` | error | Deleted `def test_*` function |
-| `python/added-skip` | error | Newly added `@pytest.mark.skip` / `skipif` / `xfail` / `@unittest.skip*` |
+| `python/added-skip` | error | Newly added unconditional `@pytest.mark.skip` / `@unittest.skip` / `pytest.skip` |
+| `python/added-conditional-skip` | warning | Newly added conditional `@pytest.mark.skipif` / `xfail` / `skipIf` / `skipUnless` |
 | `python/added-suppression` | warning | Newly added `# noqa` / `# type: ignore` comment |
 | `python/assertion-weakened` | error | `assert a == b` weakened (e.g. `assert a`, `assert True`) or removed |
 | `js/deleted-test` | error | Deleted `it(...)` / `test(...)` call |
-| `js/added-skip` | error | Newly added `.skip(` / `xtest(` / `xit(` / `xdescribe(` |
+| `js/added-skip` | error | Newly added `.skip(` / `.only(` / `xtest(` / `xit(` / `xdescribe(` |
+| `js/added-todo` | warning | Newly added `.todo(` placeholder test |
 | `js/added-suppression` | warning | Newly added `eslint-disable` / `@ts-ignore` / `@ts-expect-error` comment |
 | `js/assertion-weakened` | error | `expect().toBe`/`.toEqual`/`.toStrictEqual` weakened to `.toBeDefined`/`.toBeTruthy` or removed |
 | `diff/test-file-renamed` | error | Test file renamed out of test discovery (or to a non-code extension) |

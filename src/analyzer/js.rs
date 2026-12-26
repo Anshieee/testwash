@@ -90,6 +90,7 @@ fn is_skip_or_only_callee(func_text: &str) -> bool {
         || func_text.ends_with(".only")
         || func_text.ends_with(".only.each")
         || func_text.ends_with(".each.only")
+        || func_text.ends_with(".todo")
 }
 
 fn first_arg_text(node: Node<'_>, src: &[u8]) -> Option<String> {
@@ -327,16 +328,12 @@ pub fn analyze(file: &FileDiff, lang: Language) -> Result<FileAnalysis> {
 
     let skipped_args: HashSet<&str> = new_skips
         .iter()
-        .filter(|s| !s.key.contains(".each"))
         .filter_map(|s| s.key.split_once('(').map(|(_, rest)| rest))
         .collect();
 
     let out_removed_tests = del_tests
         .into_iter()
         .filter(|item| {
-            if item.key.contains(".each") {
-                return true;
-            }
             let arg = item.key.split_once('(').map(|(_, rest)| rest).unwrap_or("");
             arg.is_empty() || !skipped_args.contains(arg)
         })
@@ -357,17 +354,32 @@ pub fn analyze(file: &FileDiff, lang: Language) -> Result<FileAnalysis> {
     let out_added_tests = add_tests_left.into_iter().map(|i| i.key).collect();
 
     for item in new_skips {
-        let msg = if item.key.contains(".only") {
-            format!(
-                "Added focused `.only` test `{}` (skips other tests)",
-                item.key
+        let callee = item.key.split('(').next().unwrap_or("");
+        let (rule_id, severity, msg) = if callee.ends_with(".todo") {
+            (
+                "js/added-todo",
+                Severity::Warning,
+                format!("Added placeholder `.todo` test `{}`", item.key),
+            )
+        } else if item.key.contains(".only") {
+            (
+                "js/added-skip",
+                Severity::Error,
+                format!(
+                    "Added focused `.only` test `{}` (skips other tests)",
+                    item.key
+                ),
             )
         } else {
-            format!("Added skipped test `{}`", item.key)
+            (
+                "js/added-skip",
+                Severity::Error,
+                format!("Added skipped test `{}`", item.key),
+            )
         };
         findings.push(Finding {
-            rule_id: "js/added-skip".to_string(),
-            severity: Severity::Error,
+            rule_id: rule_id.to_string(),
+            severity,
             language: lang,
             file: path.clone(),
             line: item.line,

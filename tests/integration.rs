@@ -54,7 +54,7 @@ index 1111111..2222222 100644
     assert!(report
         .findings
         .iter()
-        .any(|f| f.rule_id == "rust/added-ignore" && f.severity == Severity::Error));
+        .any(|f| f.rule_id == "rust/added-ignore-with-reason" && f.severity == Severity::Warning));
     assert!(report
         .findings
         .iter()
@@ -409,7 +409,14 @@ index 1111111..2222222 100644
     let ids = rule_ids(skip_diff);
     assert_eq!(
         ids.iter().filter(|r| *r == "python/added-skip").count(),
-        2,
+        1,
+        "got {ids:?}"
+    );
+    assert_eq!(
+        ids.iter()
+            .filter(|r| *r == "python/added-conditional-skip")
+            .count(),
+        1,
         "got {ids:?}"
     );
 
@@ -485,7 +492,7 @@ index 1111111..2222222 100644
     );
     assert_eq!(
         ids.iter().filter(|r| *r == "js/deleted-test").count(),
-        1,
+        0,
         "got {ids:?}"
     );
 

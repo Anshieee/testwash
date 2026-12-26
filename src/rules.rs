@@ -17,8 +17,14 @@ pub const RULES: &[RuleMeta] = &[
     RuleMeta {
         id: "rust/added-ignore",
         name: "RustAddedIgnore",
-        short_description: "Rust #[ignore] attribute was added to skip a test",
+        short_description: "Rust #[ignore] or #[cfg(false)] attribute was added to skip a test",
         default_severity: Severity::Error,
+    },
+    RuleMeta {
+        id: "rust/added-ignore-with-reason",
+        name: "RustAddedIgnoreWithReason",
+        short_description: "Rust #[ignore = \"...\"] attribute with a documented reason was added",
+        default_severity: Severity::Warning,
     },
     RuleMeta {
         id: "rust/added-allow",
@@ -41,8 +47,14 @@ pub const RULES: &[RuleMeta] = &[
     RuleMeta {
         id: "python/added-skip",
         name: "PythonAddedSkip",
-        short_description: "Python skip decorator (@pytest.mark.skip / @unittest.skip) was added",
+        short_description: "Python unconditional skip (@pytest.mark.skip / @unittest.skip / pytest.skip) was added",
         default_severity: Severity::Error,
+    },
+    RuleMeta {
+        id: "python/added-conditional-skip",
+        name: "PythonAddedConditionalSkip",
+        short_description: "Python conditional skip or xfail decorator (@pytest.mark.skipif / xfail / skipIf / skipUnless) was added",
+        default_severity: Severity::Warning,
     },
     RuleMeta {
         id: "python/added-suppression",
@@ -65,8 +77,14 @@ pub const RULES: &[RuleMeta] = &[
     RuleMeta {
         id: "js/added-skip",
         name: "JsAddedSkip",
-        short_description: "JS/TS test skip (.skip / xtest / xit) was added",
+        short_description: "JS/TS test skip or focus (.skip / .only / xtest / xit) was added",
         default_severity: Severity::Error,
+    },
+    RuleMeta {
+        id: "js/added-todo",
+        name: "JsAddedTodo",
+        short_description: "JS/TS placeholder test (.todo) was added",
+        default_severity: Severity::Warning,
     },
     RuleMeta {
         id: "js/added-suppression",

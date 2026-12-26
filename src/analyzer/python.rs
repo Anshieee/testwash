@@ -31,6 +31,24 @@ fn new_parser() -> Result<Parser> {
     Ok(parser)
 }
 
+fn is_conditional_skip_decorator(text: &str) -> bool {
+    let norm = text.trim().trim_start_matches('@');
+    let callee = norm.split('(').next().unwrap_or(norm).trim();
+    matches!(
+        callee,
+        "pytest.mark.skipif"
+            | "pytest.mark.xfail"
+            | "unittest.skipIf"
+            | "unittest.skipUnless"
+            | "mark.skipif"
+            | "skipIf"
+            | "skipUnless"
+    ) || callee.ends_with(".skipif")
+        || callee.ends_with(".skipIf")
+        || callee.ends_with(".skipUnless")
+        || callee.ends_with(".xfail")
+}
+
 fn is_skip_decorator(text: &str) -> bool {
     let norm = text.trim().trim_start_matches('@');
     let callee = norm.split('(').next().unwrap_or(norm).trim();
@@ -333,13 +351,27 @@ pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
 
     let (_, new_skips) = cancel_unchanged(rem_skips, add_skips, |i| i.key.clone());
     for item in new_skips {
+        let is_conditional = is_conditional_skip_decorator(&item.evidence);
+        let (rule_id, severity, message) = if is_conditional {
+            (
+                "python/added-conditional-skip",
+                Severity::Warning,
+                format!("Added conditional skip `{}`", item.evidence),
+            )
+        } else {
+            (
+                "python/added-skip",
+                Severity::Error,
+                format!("Added skip `{}`", item.evidence),
+            )
+        };
         findings.push(Finding {
-            rule_id: "python/added-skip".to_string(),
-            severity: Severity::Error,
+            rule_id: rule_id.to_string(),
+            severity,
             language: Language::Python,
             file: path.clone(),
             line: item.line,
-            message: format!("Added skip `{}`", item.evidence),
+            message,
             evidence: item.evidence,
         });
     }

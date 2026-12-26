@@ -49,14 +49,14 @@ python = false
 
 [rules]
 "rust/added-allow" = "error"
-"rust/added-ignore" = "off"
+"rust/added-ignore-with-reason" = "off"
 "python/added-skip" = "warning"
 "#,
     )
     .unwrap();
 
     let report = analyze_diff_with_config(SAMPLE_DIFF, &cfg).unwrap();
-    // rust/added-ignore is off, rust/added-allow promoted to error, python/added-skip explicitly re-enabled as warning
+    // rust/added-ignore-with-reason is off, rust/added-allow promoted to error, python/added-skip explicitly re-enabled as warning
     assert_eq!(report.summary.errors, 1);
     assert_eq!(report.summary.warnings, 1);
     assert!(report
@@ -70,7 +70,7 @@ python = false
     assert!(!report
         .findings
         .iter()
-        .any(|f| f.rule_id == "rust/added-ignore"));
+        .any(|f| f.rule_id == "rust/added-ignore-with-reason"));
 }
 
 #[test]
@@ -134,7 +134,7 @@ max_warnings = 2
 ignore = ["tests/**"]
 
 [rules]
-"rust/added-ignore" = "off"
+"rust/added-ignore-with-reason" = "off"
 "#,
     )
     .unwrap();
@@ -162,7 +162,7 @@ ignore = ["tests/**"]
         "--disable-rule",
         "python/*",
         "--disable-rule",
-        "rust/added-ignore",
+        "rust/added-ignore-with-reason",
         "--max-warnings",
         "0",
     ])
@@ -175,7 +175,7 @@ ignore = ["tests/**"]
     cmd.args(["--config", cfg_path.to_str().unwrap(), "--list-rules"])
         .assert()
         .code(0)
-        .stdout(predicate::str::contains("rust/added-ignore"))
+        .stdout(predicate::str::contains("rust/added-ignore-with-reason"))
         .stdout(predicate::str::contains("off"));
 
     // --print-default-config emits a valid TOML config

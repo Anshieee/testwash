@@ -301,13 +301,27 @@ pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
 
     let (_, new_ignores) = cancel_unchanged(removed_ignores, added_ignores, |a| a.key.clone());
     for attr in new_ignores {
+        let has_reason = attr.evidence.contains("ignore") && attr.evidence.contains('=');
+        let (rule_id, severity, message) = if has_reason {
+            (
+                "rust/added-ignore-with-reason",
+                Severity::Warning,
+                format!("Added {} attribute with documented reason", attr.evidence),
+            )
+        } else {
+            (
+                "rust/added-ignore",
+                Severity::Error,
+                format!("Added {} attribute skips a test", attr.evidence),
+            )
+        };
         findings.push(Finding {
-            rule_id: "rust/added-ignore".to_string(),
-            severity: Severity::Error,
+            rule_id: rule_id.to_string(),
+            severity,
             language: Language::Rust,
             file: path.clone(),
             line: attr.line,
-            message: format!("Added {} attribute skips a test", attr.evidence),
+            message,
             evidence: attr.evidence,
         });
     }
