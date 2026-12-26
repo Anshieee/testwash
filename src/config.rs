@@ -274,7 +274,7 @@ impl Config {
                 }
             }
             Profile::Standard => {
-                if rule_id == "deep/tautology-assert" {
+                if matches!(rule_id, "deep/tautology-assert" | "deep/empty-test-body") {
                     RuleMode::Off
                 } else {
                     RuleMode::from_severity(default_severity)
@@ -289,6 +289,7 @@ impl Config {
                         | "python/broad-except"
                         | "ci/workflow-weakened"
                         | "deep/tautology-assert"
+                        | "deep/empty-test-body"
                 ) {
                     RuleMode::Error
                 } else {

@@ -78,7 +78,42 @@ fn is_tautology_line(content: &str) -> bool {
     }
 }
 
-fn collect_tautology_findings(files: &[FileDiff]) -> Vec<Finding> {
+fn is_empty_test_body_line(lang: Language, line: &str, next_added: Option<&str>) -> bool {
+    let t = normalize_ws(line);
+    match lang {
+        Language::Rust => {
+            t.starts_with("fn ")
+                && (t.ends_with("{}") || t.ends_with("{ }"))
+                && !t.contains("fn main")
+        }
+        Language::Go => {
+            (t.starts_with("func Test")
+                || t.starts_with("func Benchmark")
+                || t.starts_with("func Fuzz"))
+                && (t.ends_with("{}") || t.ends_with("{ }"))
+        }
+        Language::JavaScript | Language::TypeScript | Language::Tsx => {
+            (t.starts_with("it(") || t.starts_with("test("))
+                && (t.contains("() => {}")
+                    || t.contains("() => { }")
+                    || t.contains("() => { /*")
+                    || t.contains("function() {}")
+                    || t.contains("function () {}"))
+        }
+        Language::Python => {
+            if t.starts_with("def test_") && t.ends_with(':') {
+                if let Some(next) = next_added {
+                    let nt = next.trim();
+                    return matches!(nt, "pass" | "..." | "Ellipsis");
+                }
+            }
+            false
+        }
+        Language::Yaml => false,
+    }
+}
+
+fn collect_deep_findings(files: &[FileDiff]) -> Vec<Finding> {
     let mut out = Vec::new();
     for file in files {
         let path = file.path();
@@ -92,7 +127,8 @@ fn collect_tautology_findings(files: &[FileDiff]) -> Vec<Finding> {
             continue;
         }
         for hunk in &file.hunks {
-            for dl in &hunk.lines {
+            let lines = &hunk.lines;
+            for (i, dl) in lines.iter().enumerate() {
                 if dl.kind != LineKind::Added {
                     continue;
                 }
@@ -100,14 +136,30 @@ fn collect_tautology_findings(files: &[FileDiff]) -> Vec<Finding> {
                 if trimmed.starts_with("//") || trimmed.starts_with('#') {
                     continue;
                 }
+                let line_no = dl.new_line.unwrap_or(1);
                 if is_tautology_line(trimmed) {
                     out.push(Finding {
                         rule_id: "deep/tautology-assert".to_string(),
                         severity: Severity::Error,
                         language: lang,
                         file: path.to_string(),
-                        line: dl.new_line.unwrap_or(1),
+                        line: line_no,
                         message: format!("Added trivial tautology assertion `{trimmed}`"),
+                        evidence: trimmed.to_string(),
+                    });
+                }
+                let next_added = lines
+                    .get(i + 1)
+                    .filter(|n| n.kind == LineKind::Added)
+                    .map(|n| n.content.as_str());
+                if is_empty_test_body_line(lang, trimmed, next_added) {
+                    out.push(Finding {
+                        rule_id: "deep/empty-test-body".to_string(),
+                        severity: Severity::Error,
+                        language: lang,
+                        file: path.to_string(),
+                        line: line_no,
+                        message: format!("Added empty test body `{trimmed}`"),
                         evidence: trimmed.to_string(),
                     });
                 }
@@ -141,7 +193,7 @@ pub fn analyze_diff_with_config(input: &str, config: &Config) -> Result<Report> 
     };
 
     let mut raw_findings = analyzer::analyze_files(&files)?;
-    raw_findings.extend(collect_tautology_findings(&files));
+    raw_findings.extend(collect_deep_findings(&files));
 
     let mut suppressed = 0usize;
     let mut findings: Vec<_> = raw_findings

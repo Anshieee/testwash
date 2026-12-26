@@ -30,7 +30,19 @@ Measured on the standalone stripped release binary (**`6.68 MB`**, zero runtime,
 
 `testwash` is a single standalone binary with no background services, no accounts, and no leftover files.
 
-**Install from crates.io (one line):**
+**One-line installer (no Rust required, verifies `SHA256SUMS.txt`):**
+
+Linux / macOS:
+```bash
+curl -fsSL https://raw.githubusercontent.com/Echolonius/testwash/main/scripts/install.sh | sh
+```
+
+Windows PowerShell:
+```powershell
+irm https://raw.githubusercontent.com/Echolonius/testwash/main/scripts/install.ps1 | iex
+```
+
+**Or install from crates.io:**
 
 ```bash
 cargo install testwash
@@ -124,6 +136,7 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
 | `go/assertion-weakened` | error | Removed `t.Fatal` / `t.Error` / `require.*` / `assert.*` in `*_test.go` |
 | `ci/workflow-weakened` | warning | Added `continue-on-error: true` or `|| true` in `.github/workflows/*.yml` |
 | `deep/tautology-assert` | error *(strict)* | Trivial tautology (`assert True`, `assert 1 == 1`, `assert_eq!(x, x)`, `expect(true).toBe(true)`) |
+| `deep/empty-test-body` | error *(strict)* | Empty or pass-only test body across Rust, Python, JS/TS, and Go |
 | `diff/test-file-renamed` | error | Test file renamed out of test discovery (or to a non-code extension) |
 
 ## GitHub Action
@@ -133,11 +146,24 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
   with:
     fetch-depth: 0
 
-- uses: Echolonius/testwash@v0.5.0
+- uses: Echolonius/testwash@v0.6.0
   with:
     format: sarif
     sarif-file: testwash.sarif
 ```
+
+### Post findings as a PR comment (Markdown)
+
+```yaml
+- uses: Echolonius/testwash@v0.6.0
+  id: tw
+  continue-on-error: true
+  with:
+    format: markdown
+    sarif-file: "" # keep empty to print markdown to stdout
+```
+
+Or run `testwash --base "$BASE" --head "$HEAD" --format markdown --output testwash.md` and pass `testwash.md` to your preferred PR-comment step. See [`ROADMAP.md`](ROADMAP.md) for long-term plans.
 
 > **Note for Code Scanning:** When findings exist, `testwash` writes the SARIF file and exits `1`. Put `if: always()` on the `github/codeql-action/upload-sarif` step (with `permissions: security-events: write`) so alerts still upload.
 

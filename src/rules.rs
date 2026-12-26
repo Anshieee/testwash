@@ -141,6 +141,12 @@ pub const RULES: &[RuleMeta] = &[
         default_severity: Severity::Error,
     },
     RuleMeta {
+        id: "deep/empty-test-body",
+        name: "DeepEmptyTestBody",
+        short_description: "Added empty or pass-only test body (e.g., fn t() {}, def test_x(): pass, it('...', () => {}))",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
         id: "diff/test-file-renamed",
         name: "TestFileRenamed",
         short_description: "Test file was renamed to a non-test path, dropping it from test discovery",

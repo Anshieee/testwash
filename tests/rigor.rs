@@ -453,3 +453,57 @@ index 1111111..2222222 100644
         .iter()
         .any(|f| f.rule_id == "deep/tautology-assert"));
 }
+
+#[test]
+fn strict_profile_catches_empty_test_bodies_across_languages() {
+    let diff = r#"diff --git a/tests/empty_test.rs b/tests/empty_test.rs
+index 1111111..2222222 100644
+--- a/tests/empty_test.rs
++++ b/tests/empty_test.rs
+@@ -1,1 +1,3 @@
++#[test]
++fn empty_rust_test() {}
+diff --git a/tests/test_empty.py b/tests/test_empty.py
+index 1111111..2222222 100644
+--- a/tests/test_empty.py
++++ b/tests/test_empty.py
+@@ -1,1 +1,3 @@
++def test_empty_py():
++    pass
+diff --git a/src/empty.test.ts b/src/empty.test.ts
+index 1111111..2222222 100644
+--- a/src/empty.test.ts
++++ b/src/empty.test.ts
+@@ -1,1 +1,2 @@
++it("does nothing", () => {});
+diff --git a/pkg/empty_test.go b/pkg/empty_test.go
+index 1111111..2222222 100644
+--- a/pkg/empty_test.go
++++ b/pkg/empty_test.go
+@@ -1,1 +1,2 @@
++func TestEmptyGo(t *testing.T) {}
+"#;
+    // Standard profile keeps deep/empty-test-body off by default
+    let std_report = analyze_diff(diff).unwrap();
+    assert!(
+        !std_report
+            .findings
+            .iter()
+            .any(|f| f.rule_id == "deep/empty-test-body"),
+        "should be off in standard: {:?}",
+        std_report.findings
+    );
+
+    // Strict profile catches all 4 languages
+    let strict = Config::from_toml_str("profile = \"strict\"\n").unwrap();
+    let r = analyze_diff_with_config(diff, &strict).unwrap();
+    assert_eq!(
+        r.findings
+            .iter()
+            .filter(|f| f.rule_id == "deep/empty-test-body")
+            .count(),
+        4,
+        "expected 4 empty test body findings, got {:?}",
+        r.findings
+    );
+}
