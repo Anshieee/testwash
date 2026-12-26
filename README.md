@@ -1,113 +1,124 @@
+<div align="center">
+
 # testwash
 
+**Fast, zero-LLM, cross-language test-weakening CI gate** written in Rust with `tree-sitter`.
+
+[![CI](https://github.com/Echolonius/testwash/actions/workflows/ci.yml/badge.svg)](https://github.com/Echolonius/testwash/actions/workflows/ci.yml)
 [![crates.io](https://img.shields.io/crates/v/testwash.svg)](https://crates.io/crates/testwash)
 [![GitHub Release](https://img.shields.io/github/v/release/Echolonius/testwash)](https://github.com/Echolonius/testwash/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey.svg)](LICENSE)
 
-Fast, zero-LLM, cross-language **test-weakening CI gate** written in Rust with `tree-sitter`.
+</div>
 
-`testwash` scans a `git diff` (via file, stdin, or `--base`/`--head`) and catches deleted tests, newly skipped tests, lint/type suppressions, swallowed errors, loosened tolerances, and weakened assertions across **Rust**, **Python**, **TypeScript/JavaScript**, **Go**, **Java**, **C#/.NET**, **Ruby**, and **PHP** — using real AST parsing so string literals, docstrings, comments, and moved/reformatted tests don't trigger false positives.
+`testwash` scans a `git diff` (file, stdin, `--staged`, or `--base`/`--head`) and catches deleted tests, newly skipped tests, lint/type suppressions, swallowed errors, loosened tolerances, weakened assertions, weakened runner configs, and policy self-tampering — using real AST parsing so string literals, docstrings, comments, and moved/reformatted tests don't trigger false positives.
+
+| Languages & Configs | Rules | Median Latency | Runtime Footprint |
+| :---: | :---: | :---: | :---: |
+| **8 + CI & configs** | **41 toggleable** | **4.4 ms p50** | **0 LLM · 0 runtime deps** |
+
+*Rust · Python · TypeScript/JavaScript · Go · Java · C#/.NET · Ruby · PHP · `.github/workflows/*.yml` · `package.json` / `vitest` / `jest` / `pytest` configs*
 
 ![testwash standalone offline HTML report showing findings across multiple languages](docs/report-preview.svg)
 
 *Generated locally with `testwash --demo --format html --output report.html` (zero JS, zero network requests, strict CSP `default-src 'none'`). Notice `src/math.rs` (`assert_eq!(add(2, 2), 5)` → `4`) is cleanly ignored.*
 
-## Reproducible Benchmark (v0.14.1+)
+---
 
-The benchmark manifest ([`benchmarks/manifest.json`](benchmarks/manifest.json)) tracks **60 patches**: **14 checked-in adversarial AI-agent weakening patches** across all 6 languages + CI + policy (**14/14 caught, 100.0% recall, 4.12 ms p50 / 5.76 ms p95**) and **46 SHA-256-pinned real merged OSS pull requests**.
+## 30-Second Quickstart
 
-**Baseline suite (v0.13.0, 37 patches: 10 adversarial + 27 real PRs, `--fail-on error`):**
+```bash
+# Install on Linux / macOS (verifies SHA256SUMS.txt, no Rust required)
+curl -fsSL https://raw.githubusercontent.com/Echolonius/testwash/main/scripts/install.sh | sh
 
-- `TP=11, FN=0, FP=1, TN=25` (**100.0% recall**, **91.7% precision**, **3.8% FP rate**)
-- `clap-rs/clap` (Rust): 0/5 FP · `pytest-dev/pytest` (Python): 0/5 FP · `vitest-dev/vitest` (TS): 0/5 FP
-- `cli/cli` (Go): 5/5 clean + `#15428` caught · `gin-gonic/gin` (Go): 5/6 clean *(1 refactor flag on `#5015`)*
+# Or via Cargo
+cargo install testwash
 
-**Additional large-repo audit (v0.14.1, 29 real merged PRs, `--fail-on error`):**
+# Try it immediately on the built-in offline demo
+testwash --demo
+```
 
-- `junit-team/junit5` (Java): 0/5 FP · `dotnet/aspnetcore` (C#): 0/5 FP · `dotnet/runtime` (C#): 0/4 FP
-- `tokio-rs/tokio` (Rust): 0/5 FP · `django/django` (Python): 0/5 FP
-- `google/guava` (Java): 4/5 clean *(1 conservative refactor flag on `#9061`: `delegateString.hashCode()` → `hashCode()`)*
+<details>
+<summary><b>More install options</b> (Homebrew, Windows PowerShell, manual download, uninstall)</summary>
 
-*(19 of the Java/C# PRs are pinned in `benchmarks/manifest.json`.)*
+**Homebrew (macOS / Linux):**
+```bash
+brew install Echolonius/testwash/testwash
+```
+*(Or install directly from [`Formula/testwash.rb`](Formula/testwash.rb).)*
 
-Reproduce locally (zero extra deps — stdlib Python 3):
+**Windows PowerShell:**
+```powershell
+irm https://raw.githubusercontent.com/Echolonius/testwash/main/scripts/install.ps1 | iex
+```
+
+**Manual download** (Linux x86_64/arm64, macOS arm64, Windows x86_64):
+Grab the latest archive and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/Echolonius/testwash/releases/latest) and place `testwash` on your `PATH`. Verify provenance with:
+```bash
+gh attestation verify testwash-linux-x86_64.tar.gz --owner Echolonius
+```
+
+**Uninstall cleanly:**
+- Downloaded binary: delete the `testwash` file (and optional `testwash.toml`).
+- Cargo: `cargo uninstall testwash`
+
+</details>
+
+### Common Commands
+
+```bash
+# Scan a PR diff via git revisions
+testwash --base origin/main --head HEAD
+
+# Scan staged local changes (ideal for pre-commit hooks)
+testwash --staged
+
+# Pipe a diff from stdin
+git diff | testwash
+
+# Emit SARIF v2.1.0 + a deterministic verification receipt
+testwash --format sarif --receipt receipt.json pr.patch > testwash.sarif
+
+# Generate a standalone offline HTML report (zero JS, strict CSP)
+testwash --demo --format html --output report.html
+
+# Baseline / ratchet mode: fail only on newly introduced findings
+testwash --write-baseline .testwash-baseline.json --base origin/main --head HEAD
+testwash --baseline .testwash-baseline.json --base origin/main --head HEAD
+
+# Only fail CI on errors (allow warning-only suppressions)
+testwash --fail-on error --base origin/main --head HEAD
+```
+
+| Exit code | Meaning |
+| :---: | --- |
+| `0` | Clean (no findings meeting `--fail-on` threshold) |
+| `1` | Findings detected |
+| `2` | Runtime / CLI / I/O / git error |
+
+---
+
+## Reproducible Benchmarks
+
+[`benchmarks/manifest.json`](benchmarks/manifest.json) tracks **84 SHA-256-pinned patches**: **18 checked-in adversarial AI-agent weakening patches** (**18/18 caught · 100.0% recall · 100.0% precision · 4.42 ms p50 / 8.59 ms p95**) plus **66 real merged OSS pull requests**.
+
+| Suite | Repos audited | Result (`--fail-on error`) |
+| --- | --- | --- |
+| **Adversarial** (`18` checked in) | Rust, Python, TS/JS, Go, Java, C#, Dart, CI, configs, policy | **18/18 caught** (0% FP, 4.42 ms p50) |
+| `v0.13.0` (`27` PRs) | `clap`, `pytest`, `vitest`, `cli/cli`, `gin` | 25/26 clean · `cli#15428` caught · 1 refactor flag (`gin#5015`) |
+| `v0.14.1` (`29` PRs) | `junit5`, `aspnetcore`, `dotnet/runtime`, `tokio`, `django`, `guava` | 28/29 clean · 1 refactor flag (`guava#9061`) |
+| `v0.15.0` (`20` PRs) | `rails`, `rspec-core`, `laravel`, `symfony` | 19/20 clean · `rspec-core#3114` caught (**0% FP**) |
+| `v0.16.0` (`20` PRs) | `rubocop`, `phpunit`, `laravel` | 19/20 clean · `laravel#63076` caught (**0% FP**) |
+| `v0.16.1` (`18` PRs) | `pytest`, `ruff`, `vitest`, `jest` | **0 FP on new rules** (`diff/snapshot-modified`, `package.json`) |
 
 ```bash
 cargo build --release --locked
 python3 benchmarks/run.py
 ```
 
-See [`benchmarks/README.md`](benchmarks/README.md) for passing external real-world `.patch` files via `--external-dir`.
+See [`benchmarks/README.md`](benchmarks/README.md) for running external real-world `.patch` files via `--external-dir`.
 
-## 30-Second Quickstart
-
-### Install (zero lock-in)
-
-`testwash` is a single standalone binary with no background services, no accounts, and no leftover files.
-
-**One-line installer (no Rust required, verifies `SHA256SUMS.txt`):**
-
-Linux / macOS:
-```bash
-curl -fsSL https://raw.githubusercontent.com/Echolonius/testwash/main/scripts/install.sh | sh
-```
-
-Windows PowerShell:
-```powershell
-irm https://raw.githubusercontent.com/Echolonius/testwash/main/scripts/install.ps1 | iex
-```
-
-**Or install from crates.io:**
-
-```bash
-cargo install testwash
-```
-
-**Or download a pre-built release** (Linux x86_64, macOS arm64, Windows x86_64):
-
-- Grab the latest archive (and `SHA256SUMS.txt` to verify) from [GitHub Releases](https://github.com/Echolonius/testwash/releases/latest) and place the `testwash` binary anywhere on your `PATH`.
-
-### Uninstall cleanly
-
-- **Downloaded binary:** delete the `testwash` file (and optional `testwash.toml` if you created one).
-- **Cargo install:** `cargo uninstall testwash`
-
-### Run
-
-```bash
-# Try it immediately with the built-in offline demo (no git repo needed)
-testwash --demo
-
-# Generate a standalone, offline HTML report (zero JS, strict CSP)
-testwash --demo --format html --output report.html
-
-# Scan a PR diff via git revisions
-testwash --base origin/main --head HEAD
-
-# Pipe a diff from stdin
-git diff | testwash
-
-# Scan staged git changes (ideal for local commits / pre-commit hooks)
-testwash --staged
-
-# Baseline / ratchet mode: record existing findings, then fail only on new ones
-testwash --write-baseline .testwash-baseline.json --base origin/main --head HEAD
-testwash --baseline .testwash-baseline.json --base origin/main --head HEAD
-
-# Read from a patch file and emit SARIF v2.1.0
-testwash --format sarif pr.patch > testwash.sarif
-
-# Only fail CI on errors (allow warning-only suppressions)
-testwash --fail-on error --base origin/main --head HEAD
-```
-
-### Exit Codes
-
-| Code | Meaning |
-| ---- | ------- |
-| `0`  | Clean (no findings meeting `--fail-on` threshold) |
-| `1`  | Findings detected |
-| `2`  | Runtime / CLI / I/O / git error |
+---
 
 ## Example Output
 
@@ -132,10 +143,72 @@ ERROR [python/assertion-weakened] tests/test_billing.py:20: Assertion weakened f
 testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
 ```
 
-## Rules
+---
+
+## GitHub Action & Integrations
+
+```yaml
+- uses: actions/checkout@v4
+  with:
+    fetch-depth: 0
+
+- uses: Echolonius/testwash@v0.16.1
+  with:
+    format: sarif
+    sarif-file: testwash.sarif
+```
+
+> **Note for Code Scanning:** When findings exist, `testwash` writes the SARIF file and exits `1`. Put `if: always()` on the `github/codeql-action/upload-sarif` step (with `permissions: security-events: write`) so alerts still upload.
+
+<details>
+<summary><b>pre-commit hook & PR comment (Markdown)</b></summary>
+
+**`.pre-commit-config.yaml`:**
+```yaml
+repos:
+  - repo: https://github.com/Echolonius/testwash
+    rev: v0.16.1
+    hooks:
+      - id: testwash
+```
+
+**PR comment (Markdown):**
+```yaml
+- uses: Echolonius/testwash@v0.16.1
+  id: tw
+  continue-on-error: true
+  with:
+    format: markdown
+    sarif-file: ""
+```
+
+Or run `testwash --base "$BASE" --head "$HEAD" --format markdown --output testwash.md`.
+
+</details>
+
+---
+
+## Output Formats & Schemas
+
+| Format / Flag | Description |
+| --- | --- |
+| `--format text` | Default human-readable CI log output |
+| `--format json` | Structured report ([`schemas/report.schema.json`](schemas/report.schema.json)) |
+| `--format sarif` | SARIF v2.1.0 (`uriBaseId: %SRCROOT%`) for GitHub Code Scanning |
+| `--format html` | Standalone offline HTML report (zero JS, strict CSP `default-src 'none'`) |
+| `--format markdown` | Compact escaped Markdown table for GitHub PR comments |
+| `--format hook` | Single-line JSON decision payload (`allow`/`block`) for AI agent hooks |
+| `--receipt <PATH>` | Deterministic, timestamp-free SHA-256 verification receipt ([`schemas/receipt.schema.json`](schemas/receipt.schema.json)) |
+
+---
+
+## Rules (41)
+
+<details>
+<summary><b>View all 41 rules across 8 languages, CI configs, and diff hygiene</b></summary>
 
 | Rule ID | Severity | What it catches |
-| ------- | -------- | --------------- |
+| --- | --- | --- |
 | `rust/deleted-test` | error | Deleted `#[test]`, `#[tokio::test]`, `#[*::test]`, `#[rstest]` |
 | `rust/added-ignore` | error | Newly added bare `#[ignore]` or `#[cfg(false)]` |
 | `rust/added-ignore-with-reason` | warning | Newly added `#[ignore = "..."]` with a documented reason |
@@ -149,7 +222,7 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
 | `python/broad-except` | warning | Broad `except:` / `except Exception:` swallowing errors in test code |
 | `python/tolerance-loosened` | error | Numeric tolerance (`rel=`/`abs=` in `pytest.approx`) loosened to a larger value |
 | `js/deleted-test` | error | Deleted `it(...)` / `test(...)` call |
-| `js/added-skip` | error | Newly added `.skip(` / `.only(` / `xtest(` / `xit(` / `xdescribe(` |
+| `js/added-skip` | error | Newly added `.skip(` / `.only(` / `xtest(` / `xit(` / `xdescribe(` / `{ skip: true }` / early `return;` |
 | `js/added-todo` | warning | Newly added `.todo(` placeholder test |
 | `js/added-suppression` | warning | Newly added `eslint-disable` / `@ts-ignore` / `@ts-expect-error` comment |
 | `js/assertion-weakened` | error | `expect().toBe`/`.toEqual`/`.toStrictEqual` weakened to `.toBeDefined`/`.toBeTruthy` or removed |
@@ -168,91 +241,34 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
 | `php/deleted-test` | error | Deleted PHP PHPUnit test method (`function test*` / `#[Test]`) |
 | `php/added-skip` | error | Newly added PHP test skip (`markTestSkipped` / `markTestIncomplete`) |
 | `php/assertion-weakened` | error | Removed or weakened PHP PHPUnit assertion (`$this->assert*` / `Assert::assert*`) |
-| `ci/workflow-weakened` | warning | Added `continue-on-error: true` or `|| true` in `.github/workflows/*.yml` |
-| `deep/tautology-assert` | error *(strict)* | Trivial tautology (`assert True`, `assert 1 == 1`, `assert_eq!(x, x)`, `expect(true).toBe(true)`) |
+| `ci/workflow-weakened` | warning | Added `continue-on-error: true`, `\|\| true`, Maven `-DskipTests`, or weakened `package.json` / `vitest` / `jest` / `pytest` config |
+| `deep/tautology-assert` | error *(strict)* | Trivial tautology (`assert True`, `assert 1 == 1`, `assert_eq!(x, x)`, `assert.equal(1, 1)`, `expect(true).toBe(true)`) |
 | `deep/empty-test-body` | error *(strict)* | Empty or pass-only test body across Rust, Python, JS/TS, and Go |
 | `diff/test-file-renamed` | error | Test file renamed out of test discovery (or to a non-code extension) |
+| `diff/test-file-deleted` | error | Deleted test file for languages without a dedicated AST parser (`.dart`, `.swift`, `.kt`, `.m`, `.mm`, `.scala`, `.ex`, `.exs`) |
+| `diff/snapshot-modified` | warning | Modified or deleted `.snap` snapshot file (newly added `.snap` files stay clean) |
 | `diff/line-truncated` | warning | Diff line in a test file exceeded the 8 KiB parser cap and was not inspected |
 | `diff/policy-modified` | warning | PR modified `testwash.toml` or a baseline JSON file (cannot be silenced by `testwash:allow`) |
+| `diff/policy-weakened` | error | Semantic weakening of `testwash.toml` or deleted/renamed policy/baseline file (cannot be silenced by `testwash:allow`) |
 
-## GitHub Action
+</details>
 
-```yaml
-- uses: actions/checkout@v4
-  with:
-    fetch-depth: 0
+---
 
-- uses: Echolonius/testwash@v0.16.1
-  with:
-    format: sarif
-    sarif-file: testwash.sarif
-```
-
-### pre-commit hook (local commits)
-
-After installing `testwash` (`install.sh`, `install.ps1`, or `cargo install testwash`), add this to `.pre-commit-config.yaml`:
-
-```yaml
-repos:
-  - repo: https://github.com/Echolonius/testwash
-    rev: v0.16.1
-    hooks:
-      - id: testwash
-```
-
-### Post findings as a PR comment (Markdown)
-
-```yaml
-- uses: Echolonius/testwash@v0.16.1
-  id: tw
-  continue-on-error: true
-  with:
-    format: markdown
-    sarif-file: "" # keep empty to print markdown to stdout
-```
-
-Or run `testwash --base "$BASE" --head "$HEAD" --format markdown --output testwash.md` and pass `testwash.md` to your preferred PR-comment step. See [`ROADMAP.md`](ROADMAP.md) for long-term plans.
-
-> **Note for Code Scanning:** When findings exist, `testwash` writes the SARIF file and exits `1`. Put `if: always()` on the `github/codeql-action/upload-sarif` step (with `permissions: security-events: write`) so alerts still upload.
-
-## Output Formats
-
-- `--format text` (default): human-readable CI log output
-- `--format json`: structured JSON report with `version`, `summary`, and `findings`
-- `--format sarif`: SARIF v2.1.0 (`$schema`: `json.schemastore.org/sarif-2.1.0.json`, `uriBaseId: %SRCROOT%`)
-- `--format html`: standalone offline HTML report (no scripts, no network requests, strict CSP `default-src 'none'`)
-- `--format markdown`: compact escaped Markdown table ready for GitHub PR comments
-- `--format hook`: single-line JSON decision payload (`allow`/`block`) for AI coding agent hooks
-
-### Verify Release Provenance (Sigstore / GitHub Attestations)
-
-Every release archive (`testwash-*.tar.gz`, `testwash-*.zip`) and `SHA256SUMS.txt` includes a signed GitHub build provenance attestation:
+## Customization (`testwash.toml`)
 
 ```bash
-gh attestation verify testwash-linux-x86_64.tar.gz --owner Echolonius
+testwash --print-default-config > testwash.toml   # generate commented starter config
+testwash --list-rules                              # inspect every rule & effective mode
 ```
-
-## Customization & Thresholds (`testwash.toml`)
-
-`testwash` works with zero configuration, or you can drop an optional `testwash.toml` in your repo (delete it anytime to go back to defaults).
-
-```bash
-# Print a commented starter config
-testwash --print-default-config > testwash.toml
-
-# See every rule ID with its default and currently active mode
-testwash --list-rules
-```
-
-Example `testwash.toml`:
 
 ```toml
 profile = "standard"      # "fast", "standard", or "strict"
 fail_on = "warning"       # "warning", "error", or "never" (report-only)
-max_errors = 0            # optional numeric threshold
-max_warnings = 5          # optional numeric threshold
+max_errors = 0
+max_warnings = 5
 
-include = []              # if non-empty, only matching files are scanned
+include = []
 ignore = ["examples/**"]  # always wins over include
 
 [languages]
@@ -266,46 +282,29 @@ ruby = true
 php = true
 
 [rules]
-"rust/added-allow" = "off"          # turn one rule off
-"python/*" = "warn"                 # wildcard override for a whole language
-"python/added-skip" = "error"       # exact rule IDs always win
+"rust/added-allow" = "off"
+"python/*" = "warn"
+"python/added-skip" = "error"
 ```
 
-Everything can also be overridden on the command line:
-
-```bash
-testwash --profile strict --base origin/main
-testwash --disable-rule rust/added-allow --max-warnings 2 --base origin/main
-testwash --ignore "legacy/**" --fail-on never
-testwash --no-config --stats --base origin/main
-```
-
-## Known Limitations
-
-- Cross-file/import JS/TS variable alias tracking is not yet resolved across files (single-file aliases like `const s = it.skip; s(...)` are caught since v0.4.0).
-- Non-trivial assertion weakenings (e.g. `assert x == 1` → `assert x > 0` or `expect(x).toBe(1)` → `toBeGreaterThan(0)`) are reported as removed assertions rather than paired weakenings.
-- Repo-specific dynamic skip registries (e.g., Django's `django_test_skips` dict in backend feature files) are not parsed as skip annotations.
-- `testwash` is a static diff guardrail — it does not execute your tests or prove runtime correctness.
+---
 
 ## For AI Coding Agents
 
-`testwash` is designed to be safe and effortless for agents and automation to integrate:
+- **Zero runtime / zero network:** single standalone binary, deterministic exit codes (`0` / `1` / `2`).
+- **Self-verifiable:** [`TRANSPARENCY.md`](TRANSPARENCY.md) maps every claim directly to source.
+- **Zero lock-in:** delete the binary (and optional `testwash.toml`) to uninstall completely.
 
-- **Zero runtime / zero network:** single `~6.7 MB` binary, deterministic exit codes (`0` clean, `1` findings, `2` error).
-- **Discoverable:** run `testwash --list-rules` or `testwash --print-default-config`.
-- **Machine-readable:** `--format json`, `--format hook` (single-line `allow`/`block` JSON for agent hooks), `--format sarif` (v2.1.0), and `--stats` (single stderr summary line), plus atomic `--output <path>`.
-- **Zero lock-in:** remove the binary (and optional `testwash.toml`) to uninstall completely.
-- **Self-verifiable:** read [`TRANSPARENCY.md`](TRANSPARENCY.md) for a 60-second audit map linking every claim directly to source.
+<details>
+<summary><b>OpenAI Codex CLI (<code>AGENTS.md</code>) & Claude Code (<code>settings.json</code>)</b></summary>
 
-### OpenAI Codex CLI (`AGENTS.md`)
-
+**OpenAI Codex CLI (`AGENTS.md`):**
 ```markdown
 Before finishing a task, run `testwash --staged --format hook`.
 If `"decision": "block"` is returned, fix the weakened/skipped test instead of suppressing it.
 ```
 
-### Claude Code (`settings.json` hook)
-
+**Claude Code (`settings.json`):**
 ```json
 {
   "hooks": {
@@ -322,6 +321,15 @@ If `"decision": "block"` is returned, fix the weakened/skipped test instead of s
   }
 }
 ```
+
+</details>
+
+## Known Limitations
+
+- Cross-file/import JS/TS variable alias tracking is not yet resolved across files (single-file aliases like `const s = it.skip; s(...)` are caught).
+- Non-trivial assertion weakenings (e.g. `assert x == 1` → `assert x > 0` or `expect(x).toBe(1)` → `toBeGreaterThan(0)`) are reported as removed assertions rather than paired weakenings.
+- Repo-specific dynamic skip registries (e.g., Django's `django_test_skips` dict) are not parsed as skip annotations.
+- `testwash` is a static diff guardrail — it complements, rather than replaces, running your test suite.
 
 ## License
 
