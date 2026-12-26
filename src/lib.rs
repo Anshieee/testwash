@@ -10,9 +10,10 @@ use std::collections::BTreeSet;
 
 use anyhow::Result;
 
+use crate::analyzer::{is_test_path, normalize_ws};
 use crate::config::Config;
 use crate::diff::{FileDiff, LineKind};
-use crate::model::{Report, Summary};
+use crate::model::{Finding, Language, Report, Severity, Summary};
 
 fn line_has_allow_comment(content: &str) -> bool {
     let lower = content.to_ascii_lowercase();
@@ -34,6 +35,81 @@ fn collect_inline_allow_lines(files: &[FileDiff]) -> BTreeSet<(String, usize)> {
                         out.insert((path.clone(), ln));
                         out.insert((path.clone(), ln.saturating_add(1)));
                     }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn is_tautology_line(content: &str) -> bool {
+    let norm = normalize_ws(content);
+    let t = norm.trim().trim_end_matches(';');
+    matches!(
+        t,
+        "assert True"
+            | "assert 1 == 1"
+            | "assert 0 == 0"
+            | "assert!(true)"
+            | "assert_eq!(1, 1)"
+            | "assert_eq!(true, true)"
+            | "expect(true).toBe(true)"
+            | "expect(1).toBe(1)"
+            | "expect(true).toEqual(true)"
+            | "assert.True(t, true)"
+            | "require.True(t, true)"
+            | "assert.Equal(t, 1, 1)"
+    ) || {
+        // Check self-comparison like `assert_eq!(x, x)`
+        if let Some(inner) = t
+            .strip_prefix("assert_eq!(")
+            .and_then(|s| s.strip_suffix(')'))
+        {
+            if let Some((a, b)) = inner.split_once(',') {
+                let a = a.trim();
+                let b = b.trim();
+                !a.is_empty() && a == b
+            } else {
+                false
+            }
+        } else {
+            false
+        }
+    }
+}
+
+fn collect_tautology_findings(files: &[FileDiff]) -> Vec<Finding> {
+    let mut out = Vec::new();
+    for file in files {
+        let path = file.path();
+        if !is_test_path(path) {
+            continue;
+        }
+        let Some(lang) = Language::from_path(path) else {
+            continue;
+        };
+        if lang == Language::Yaml {
+            continue;
+        }
+        for hunk in &file.hunks {
+            for dl in &hunk.lines {
+                if dl.kind != LineKind::Added {
+                    continue;
+                }
+                let trimmed = dl.content.trim();
+                if trimmed.starts_with("//") || trimmed.starts_with('#') {
+                    continue;
+                }
+                if is_tautology_line(trimmed) {
+                    out.push(Finding {
+                        rule_id: "deep/tautology-assert".to_string(),
+                        severity: Severity::Error,
+                        language: lang,
+                        file: path.to_string(),
+                        line: dl.new_line.unwrap_or(1),
+                        message: format!("Added trivial tautology assertion `{trimmed}`"),
+                        evidence: trimmed.to_string(),
+                    });
                 }
             }
         }
@@ -64,18 +140,22 @@ pub fn analyze_diff_with_config(input: &str, config: &Config) -> Result<Report> 
         BTreeSet::new()
     };
 
-    let raw_findings = analyzer::analyze_files(&files)?;
+    let mut raw_findings = analyzer::analyze_files(&files)?;
+    raw_findings.extend(collect_tautology_findings(&files));
+
+    let mut suppressed = 0usize;
     let mut findings: Vec<_> = raw_findings
         .into_iter()
         .filter_map(|mut f| {
             if !config.should_scan_path(&f.file) {
                 return None;
             }
-            if !inline_allows.is_empty() && inline_allows.contains(&(f.file.clone(), f.line)) {
-                return None;
-            }
             let mode = config.effective_rule_mode(&f.rule_id, f.severity);
             let severity = mode.to_severity()?;
+            if !inline_allows.is_empty() && inline_allows.contains(&(f.file.clone(), f.line)) {
+                suppressed += 1;
+                return None;
+            }
             f.severity = severity;
             Some(f)
         })
@@ -91,7 +171,7 @@ pub fn analyze_diff_with_config(input: &str, config: &Config) -> Result<Report> 
             .then_with(|| a.evidence.cmp(&b.evidence))
     });
 
-    let summary = Summary::from_findings(&findings, files_scanned);
+    let summary = Summary::from_findings_with_suppressed(&findings, files_scanned, suppressed);
     Ok(Report {
         version: env!("CARGO_PKG_VERSION").to_string(),
         summary,

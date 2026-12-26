@@ -390,3 +390,66 @@ index 1111111..2222222 100644
     assert!(md.contains("`python/added-skip`"));
     assert!(md.contains("a\\|b"));
 }
+
+#[test]
+fn profiles_fast_standard_strict_and_visible_suppressed_count() {
+    let diff = r#"diff --git a/src/auth.rs b/src/auth.rs
+index 1111111..2222222 100644
+--- a/src/auth.rs
++++ b/src/auth.rs
+@@ -1,3 +1,6 @@
+ #[test]
++// testwash:allow intentional
++#[ignore]
++#[allow(dead_code)]
+ fn t() {
++    assert_eq!(x, x);
+ }
+diff --git a/tests/test_p.py b/tests/test_p.py
+index 1111111..2222222 100644
+--- a/tests/test_p.py
++++ b/tests/test_p.py
+@@ -1,2 +1,4 @@
++@pytest.mark.skipif(True, reason="tmp")
+ def test_p():
++    assert 1 == 1
+"#;
+    // FAST: only hard blockers; inline allow suppresses rust/added-ignore visibly
+    let fast = Config::from_toml_str("profile = \"fast\"\n").unwrap();
+    let rf = analyze_diff_with_config(diff, &fast).unwrap();
+    assert_eq!(rf.summary.total, 0);
+    assert_eq!(rf.summary.suppressed, 1);
+    let txt = render(&rf, OutputFormat::Text).unwrap();
+    assert!(txt.contains("1 suppressed by testwash:allow"));
+
+    // STANDARD: catches rust/added-allow (warning) + python/added-conditional-skip (warning), NOT tautologies
+    let std_cfg = Config::from_toml_str("profile = \"standard\"\n").unwrap();
+    let rs = analyze_diff_with_config(diff, &std_cfg).unwrap();
+    assert_eq!(rs.summary.suppressed, 1);
+    assert!(rs.findings.iter().any(|f| f.rule_id == "rust/added-allow"));
+    assert!(rs
+        .findings
+        .iter()
+        .any(|f| f.rule_id == "python/added-conditional-skip" && f.severity == Severity::Warning));
+    assert!(!rs
+        .findings
+        .iter()
+        .any(|f| f.rule_id == "deep/tautology-assert"));
+
+    // STRICT: ignores inline allow (suppressed == 0), promotes conditional skip to Error, catches tautologies
+    let strict = Config::from_toml_str("profile = \"strict\"\n").unwrap();
+    let rst = analyze_diff_with_config(diff, &strict).unwrap();
+    assert_eq!(rst.summary.suppressed, 0);
+    assert!(rst
+        .findings
+        .iter()
+        .any(|f| f.rule_id == "rust/added-ignore"));
+    assert!(rst
+        .findings
+        .iter()
+        .any(|f| f.rule_id == "python/added-conditional-skip" && f.severity == Severity::Error));
+    assert!(rst
+        .findings
+        .iter()
+        .any(|f| f.rule_id == "deep/tautology-assert"));
+}

@@ -91,10 +91,20 @@ pub struct Summary {
     pub total: usize,
     pub errors: usize,
     pub warnings: usize,
+    #[serde(default)]
+    pub suppressed: usize,
 }
 
 impl Summary {
     pub fn from_findings(findings: &[Finding], files_scanned: usize) -> Self {
+        Self::from_findings_with_suppressed(findings, files_scanned, 0)
+    }
+
+    pub fn from_findings_with_suppressed(
+        findings: &[Finding],
+        files_scanned: usize,
+        suppressed: usize,
+    ) -> Self {
         let mut errors = 0;
         let mut warnings = 0;
         for f in findings {
@@ -108,6 +118,7 @@ impl Summary {
             total: findings.len(),
             errors,
             warnings,
+            suppressed,
         }
     }
 }

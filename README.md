@@ -123,6 +123,7 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
 | `go/added-skip` | error | Newly added `t.Skip` / `t.Skipf` / `t.SkipNow` / `b.Skip` |
 | `go/assertion-weakened` | error | Removed `t.Fatal` / `t.Error` / `require.*` / `assert.*` in `*_test.go` |
 | `ci/workflow-weakened` | warning | Added `continue-on-error: true` or `|| true` in `.github/workflows/*.yml` |
+| `deep/tautology-assert` | error *(strict)* | Trivial tautology (`assert True`, `assert 1 == 1`, `assert_eq!(x, x)`, `expect(true).toBe(true)`) |
 | `diff/test-file-renamed` | error | Test file renamed out of test discovery (or to a non-code extension) |
 
 ## GitHub Action
@@ -132,7 +133,7 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
   with:
     fetch-depth: 0
 
-- uses: Echolonius/testwash@v0.4.0
+- uses: Echolonius/testwash@v0.5.0
   with:
     format: sarif
     sarif-file: testwash.sarif

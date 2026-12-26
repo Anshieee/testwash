@@ -6,7 +6,9 @@ use std::process::{Command, ExitCode, Stdio};
 use anyhow::{bail, Context, Result};
 use clap::{Parser, ValueEnum};
 use testwash::analyze_diff_with_config;
-use testwash::config::{is_valid_rule_selector, Config, FailOn, RuleMode, DEFAULT_CONFIG_TEMPLATE};
+use testwash::config::{
+    is_valid_rule_selector, Config, FailOn, Profile, RuleMode, DEFAULT_CONFIG_TEMPLATE,
+};
 use testwash::demo::DEMO_DIFF;
 use testwash::output::{render, OutputFormat};
 use testwash::rules::RULES;
@@ -51,6 +53,23 @@ impl From<FailOnArg> for FailOn {
     }
 }
 
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum ProfileArg {
+    Fast,
+    Standard,
+    Strict,
+}
+
+impl From<ProfileArg> for Profile {
+    fn from(value: ProfileArg) -> Self {
+        match value {
+            ProfileArg::Fast => Self::Fast,
+            ProfileArg::Standard => Self::Standard,
+            ProfileArg::Strict => Self::Strict,
+        }
+    }
+}
+
 #[derive(Debug, Parser)]
 #[command(
     name = "testwash",
@@ -85,6 +104,10 @@ struct Cli {
     /// Ignore ./testwash.toml even if it exists
     #[arg(long)]
     no_config: bool,
+
+    /// Scan depth profile: fast, standard, or strict (overrides config)
+    #[arg(long, value_enum)]
+    profile: Option<ProfileArg>,
 
     /// Minimum severity that causes exit code 1 (overrides config)
     #[arg(long, value_enum)]
@@ -136,6 +159,9 @@ fn load_and_merge_config(cli: &Cli) -> Result<Config> {
         Config::load_default()?
     };
 
+    if let Some(profile) = cli.profile {
+        cfg.profile = Some(profile.into());
+    }
     if let Some(fail_on) = cli.fail_on {
         cfg.fail_on = Some(fail_on.into());
     }

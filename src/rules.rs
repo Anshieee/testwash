@@ -135,6 +135,12 @@ pub const RULES: &[RuleMeta] = &[
         default_severity: Severity::Warning,
     },
     RuleMeta {
+        id: "deep/tautology-assert",
+        name: "DeepTautologyAssert",
+        short_description: "Added trivial tautology assertion (e.g., assert True, assert 1 == 1, assert_eq!(x, x), expect(true).toBe(true))",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
         id: "diff/test-file-renamed",
         name: "TestFileRenamed",
         short_description: "Test file was renamed to a non-test path, dropping it from test discovery",

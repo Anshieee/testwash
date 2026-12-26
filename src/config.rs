@@ -12,9 +12,16 @@ pub const DEFAULT_CONFIG_FILENAME: &str = "testwash.toml";
 
 pub const DEFAULT_CONFIG_TEMPLATE: &str = r#"# testwash configuration (all fields are optional — delete this file anytime to use defaults)
 
+# Scan depth profile: "fast", "standard" (default), or "strict"
+# - fast: hard blockers only (deleted tests, hard skips, CI weakening, renames)
+# - standard: full default ruleset
+# - strict: promotes documented skips/warnings to errors, enables deep/tautology-assert,
+#   and disables inline testwash:allow bypasses unless explicitly enabled below
+profile = "standard"
+
 # Allow inline `// testwash:allow` / `# testwash:allow` comments to suppress a finding
-# Set to false to disallow inline bypasses completely.
-allow_inline_comments = true
+# Set to false to disallow inline bypasses completely. (Defaults to false under "strict".)
+# allow_inline_comments = true
 
 # When should testwash exit with code 1?
 # Options: "warning" (default), "error", or "never" (report-only mode)
@@ -103,9 +110,29 @@ pub struct LanguageConfig {
     pub go: Option<bool>,
 }
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Profile {
+    Fast,
+    #[default]
+    Standard,
+    Strict,
+}
+
+impl Profile {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Fast => "fast",
+            Self::Standard => "standard",
+            Self::Strict => "strict",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
+    pub profile: Option<Profile>,
     pub fail_on: Option<FailOn>,
     pub max_errors: Option<usize>,
     pub max_warnings: Option<usize>,
@@ -155,9 +182,15 @@ impl Config {
         Ok(())
     }
 
-    /// Whether inline `testwash:allow` comments are honored (defaults to `true`).
+    /// Active scan depth profile (defaults to `Standard`).
+    pub fn active_profile(&self) -> Profile {
+        self.profile.unwrap_or_default()
+    }
+
+    /// Whether inline `testwash:allow` comments are honored (defaults to `true`, or `false` under `strict`).
     pub fn allows_inline_comments(&self) -> bool {
-        self.allow_inline_comments.unwrap_or(true)
+        self.allow_inline_comments
+            .unwrap_or(self.active_profile() != Profile::Strict)
     }
 
     /// Check whether a file path should be scanned given `include` and `ignore` globs.
@@ -220,7 +253,49 @@ impl Config {
             return mode;
         }
 
-        RuleMode::from_severity(default_severity)
+        match self.active_profile() {
+            Profile::Fast => {
+                if matches!(
+                    rule_id,
+                    "rust/deleted-test"
+                        | "rust/added-ignore"
+                        | "python/deleted-test"
+                        | "python/added-skip"
+                        | "js/deleted-test"
+                        | "js/added-skip"
+                        | "go/deleted-test"
+                        | "go/added-skip"
+                        | "ci/workflow-weakened"
+                        | "diff/test-file-renamed"
+                ) {
+                    RuleMode::from_severity(default_severity)
+                } else {
+                    RuleMode::Off
+                }
+            }
+            Profile::Standard => {
+                if rule_id == "deep/tautology-assert" {
+                    RuleMode::Off
+                } else {
+                    RuleMode::from_severity(default_severity)
+                }
+            }
+            Profile::Strict => {
+                if matches!(
+                    rule_id,
+                    "rust/added-ignore-with-reason"
+                        | "python/added-conditional-skip"
+                        | "js/added-todo"
+                        | "python/broad-except"
+                        | "ci/workflow-weakened"
+                        | "deep/tautology-assert"
+                ) {
+                    RuleMode::Error
+                } else {
+                    RuleMode::from_severity(default_severity)
+                }
+            }
+        }
     }
 
     /// Determine whether a report summary should cause exit code `1`.
@@ -258,7 +333,10 @@ pub fn is_valid_rule_selector(key: &str) -> bool {
         return true;
     }
     if let Some(prefix) = key.strip_suffix("/*") {
-        return matches!(prefix, "rust" | "python" | "js" | "go" | "ci" | "diff");
+        return matches!(
+            prefix,
+            "rust" | "python" | "js" | "go" | "ci" | "deep" | "diff"
+        );
     }
     RULES.iter().any(|r| r.id == key)
 }

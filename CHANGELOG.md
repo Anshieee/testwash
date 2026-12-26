@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-26
+
+### Added
+
+- **Deterministic scan-depth profiles (`--profile fast|standard|strict` and `profile = "..."` in `testwash.toml`):**
+  - `fast`: hard blockers only (deleted tests, hard skips, CI weakening, renamed test files).
+  - `standard` *(default)*: full ruleset at default severities.
+  - `strict`: promotes documented skips/warnings to errors, enables `deep/tautology-assert`, and disables inline `testwash:allow` bypasses by default.
+- **`deep/tautology-assert` rule** (enabled in `strict`, or manually via `[rules]`): catches added constant-truth and self-comparing assertions (`assert True`, `assert 1 == 1`, `assert_eq!(x, x)`, `expect(true).toBe(true)`, `assert.Equal(t, 1, 1)`).
+- **Visible `suppressed` count** in `Summary`, text, and Markdown outputs whenever `testwash:allow` suppresses a finding — so inline comments can never silently hide alerts.
+
 ## [0.4.0] - 2026-12-26
 
 ### Added

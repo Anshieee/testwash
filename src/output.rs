@@ -31,15 +31,23 @@ fn escape_md_cell(s: &str) -> String {
 
 /// Render a compact, GitHub-PR-comment-ready Markdown summary table.
 fn render_markdown(report: &Report) -> String {
+    let supp_note = if report.summary.suppressed > 0 {
+        format!(
+            " ({} suppressed by `testwash:allow`)",
+            report.summary.suppressed
+        )
+    } else {
+        String::new()
+    };
     if report.findings.is_empty() {
         return format!(
-            "### testwash: clean\n\n0 findings across {} file(s).\n",
+            "### testwash: clean\n\n0 findings across {} file(s){supp_note}.\n",
             report.summary.files_scanned
         );
     }
 
     let mut out = format!(
-        "### testwash: {} finding(s) ({} error(s), {} warning(s))\n\n",
+        "### testwash: {} finding(s) ({} error(s), {} warning(s)){supp_note}\n\n",
         report.summary.total, report.summary.errors, report.summary.warnings
     );
     out.push_str("| Level | Rule | Location | Message |\n");
@@ -58,9 +66,17 @@ fn render_markdown(report: &Report) -> String {
 }
 
 fn render_text(report: &Report) -> String {
+    let supp_note = if report.summary.suppressed > 0 {
+        format!(
+            " ({} suppressed by testwash:allow)",
+            report.summary.suppressed
+        )
+    } else {
+        String::new()
+    };
     if report.findings.is_empty() {
         return format!(
-            "testwash: clean (0 findings across {} file(s))\n",
+            "testwash: clean (0 findings across {} file(s)){supp_note}\n",
             report.summary.files_scanned
         );
     }
@@ -77,7 +93,7 @@ fn render_text(report: &Report) -> String {
         ));
     }
     out.push_str(&format!(
-        "\ntestwash: {} finding(s) ({} error(s), {} warning(s)) across {} file(s)\n",
+        "\ntestwash: {} finding(s) ({} error(s), {} warning(s)) across {} file(s){supp_note}\n",
         report.summary.total,
         report.summary.errors,
         report.summary.warnings,
