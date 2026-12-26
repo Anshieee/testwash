@@ -53,6 +53,8 @@ js = true
 go = true
 java = true
 csharp = true
+ruby = true
+php = true
 
 # Per-rule overrides: "error", "warn" (or "warning"), or "off"
 # Supports wildcards like "python/*" = "off" or exact IDs like "rust/added-allow" = "off".
@@ -117,6 +119,8 @@ pub struct LanguageConfig {
     pub go: Option<bool>,
     pub java: Option<bool>,
     pub csharp: Option<bool>,
+    pub ruby: Option<bool>,
+    pub php: Option<bool>,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -231,6 +235,8 @@ impl Config {
             Language::Go => self.languages.go.unwrap_or(true),
             Language::Java => self.languages.java.unwrap_or(true),
             Language::CSharp => self.languages.csharp.unwrap_or(true),
+            Language::Ruby => self.languages.ruby.unwrap_or(true),
+            Language::Php => self.languages.php.unwrap_or(true),
             Language::Yaml => true,
         }
     }
@@ -256,6 +262,8 @@ impl Config {
                 "go" => self.languages.go == Some(false),
                 "java" => self.languages.java == Some(false),
                 "csharp" => self.languages.csharp == Some(false),
+                "ruby" => self.languages.ruby == Some(false),
+                "php" => self.languages.php == Some(false),
                 _ => false,
             };
             if lang_disabled {
@@ -288,6 +296,10 @@ impl Config {
                         | "java/added-skip"
                         | "csharp/deleted-test"
                         | "csharp/added-skip"
+                        | "ruby/deleted-test"
+                        | "ruby/added-skip"
+                        | "php/deleted-test"
+                        | "php/added-skip"
                         | "ci/workflow-weakened"
                         | "diff/test-file-renamed"
                 ) {

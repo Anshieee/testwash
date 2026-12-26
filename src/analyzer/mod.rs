@@ -3,7 +3,9 @@ mod csharp;
 mod go;
 mod java;
 mod js;
+mod php;
 mod python;
+mod ruby;
 mod rust;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -88,6 +90,8 @@ pub fn analyze_files(files: &[FileDiff]) -> Result<Vec<Finding>> {
             Language::Go => "go",
             Language::Java => "java",
             Language::CSharp => "csharp",
+            Language::Ruby => "ruby",
+            Language::Php => "php",
             Language::JavaScript | Language::TypeScript | Language::Tsx => "js",
             Language::Yaml => unreachable!(),
         };
@@ -98,6 +102,8 @@ pub fn analyze_files(files: &[FileDiff]) -> Result<Vec<Finding>> {
             Language::Go => go::analyze(file)?,
             Language::Java => java::analyze(file)?,
             Language::CSharp => csharp::analyze(file)?,
+            Language::Ruby => ruby::analyze(file)?,
+            Language::Php => php::analyze(file)?,
             Language::JavaScript | Language::TypeScript | Language::Tsx => js::analyze(file, lang)?,
             Language::Yaml => unreachable!(),
         };
@@ -290,6 +296,10 @@ pub fn is_test_path(path: &str) -> bool {
         || filename.ends_with("testcase.java")
         || filename.ends_with("test.cs")
         || filename.ends_with("tests.cs")
+        || filename.ends_with("_test.rb")
+        || filename.ends_with("_spec.rb")
+        || filename.ends_with("test.php")
+        || filename.ends_with("tests.php")
         || filename == "conftest.py"
 }
 

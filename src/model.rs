@@ -11,6 +11,8 @@ pub enum Language {
     Go,
     Java,
     CSharp,
+    Ruby,
+    Php,
     Yaml,
 }
 
@@ -25,6 +27,10 @@ impl Language {
             Some(Self::Java)
         } else if lower.ends_with(".cs") {
             Some(Self::CSharp)
+        } else if lower.ends_with(".rb") {
+            Some(Self::Ruby)
+        } else if lower.ends_with(".php") {
+            Some(Self::Php)
         } else if lower.ends_with(".yml") || lower.ends_with(".yaml") {
             Some(Self::Yaml)
         } else if lower.ends_with(".py") || lower.ends_with(".pyi") {
@@ -54,6 +60,8 @@ impl Language {
             Self::Go => "go",
             Self::Java => "java",
             Self::CSharp => "csharp",
+            Self::Ruby => "ruby",
+            Self::Php => "php",
             Self::Yaml => "yaml",
         }
     }

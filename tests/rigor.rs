@@ -1762,3 +1762,133 @@ index 1111111..2222222 100644
         java_skips[0]
     );
 }
+
+#[test]
+fn ruby_analyzer_catches_weakenings_and_avoids_false_positives() {
+    let diff = r#"diff --git a/test/auth_test.rb b/test/auth_test.rb
+index 1111111..2222222 100644
+--- a/test/auth_test.rb
++++ b/test/auth_test.rb
+@@ -1,12 +1,11 @@
+ class AuthTest < Minitest::Test
+-  def test_expired_token
+-    assert_equal 401, verify("expired")
+-  end
+   def test_valid_token
++    skip "flaky"
+     assert_equal 200, verify("ok")
+-    assert_not_nil current_user
+   end
+   def test_value_update
+-    assert_equal 200, status_code
++    assert_equal 201, status_code
+   end
++  # def test_fake_in_comment
++  # skip "not a real skip"
+ end
+"#;
+    let r = analyze_diff(diff).unwrap();
+    let rules: Vec<&str> = r.findings.iter().map(|f| f.rule_id.as_str()).collect();
+    assert_eq!(
+        rules
+            .iter()
+            .filter(|&&id| id == "ruby/deleted-test")
+            .count(),
+        1,
+        "expected 1 ruby/deleted-test: {:?}",
+        r.findings
+    );
+    assert_eq!(
+        rules.iter().filter(|&&id| id == "ruby/added-skip").count(),
+        1,
+        "expected 1 ruby/added-skip: {:?}",
+        r.findings
+    );
+    assert!(
+        rules.contains(&"ruby/assertion-weakened"),
+        "expected ruby/assertion-weakened: {:?}",
+        r.findings
+    );
+
+    let cfg = Config::from_toml_str("[languages]\nruby = false\n").unwrap();
+    let disabled = analyze_diff_with_config(diff, &cfg).unwrap();
+    assert_eq!(disabled.summary.total, 0, "got {:?}", disabled.findings);
+}
+
+#[test]
+fn php_analyzer_catches_weakenings_and_avoids_false_positives() {
+    let diff = r#"diff --git a/tests/AuthTest.php b/tests/AuthTest.php
+index 1111111..2222222 100644
+--- a/tests/AuthTest.php
++++ b/tests/AuthTest.php
+@@ -1,14 +1,12 @@
+ class AuthTest extends TestCase {
+-    public function testExpiredToken() {
+-        $this->assertEquals(401, verify("expired"));
+-    }
+     public function testValidToken() {
++        $this->markTestSkipped("flaky");
+         $this->assertEquals(200, verify("ok"));
+-        $this->assertNotNull($user);
+     }
+     public function testValueUpdate() {
+-        $this->assertEquals(200, $status);
++        $this->assertEquals(201, $status);
+     }
++    // $this->markTestSkipped("in comment");
+ }
+"#;
+    let r = analyze_diff(diff).unwrap();
+    let rules: Vec<&str> = r.findings.iter().map(|f| f.rule_id.as_str()).collect();
+    assert_eq!(
+        rules.iter().filter(|&&id| id == "php/deleted-test").count(),
+        1,
+        "expected 1 php/deleted-test: {:?}",
+        r.findings
+    );
+    assert_eq!(
+        rules.iter().filter(|&&id| id == "php/added-skip").count(),
+        1,
+        "expected 1 php/added-skip: {:?}",
+        r.findings
+    );
+    assert!(
+        rules.contains(&"php/assertion-weakened"),
+        "expected php/assertion-weakened: {:?}",
+        r.findings
+    );
+
+    let cfg = Config::from_toml_str("[languages]\nphp = false\n").unwrap();
+    let disabled = analyze_diff_with_config(diff, &cfg).unwrap();
+    assert_eq!(disabled.summary.total, 0, "got {:?}", disabled.findings);
+}
+
+#[test]
+fn widened_matchers_are_caught_in_python_and_js() {
+    let diff = r#"diff --git a/tests/test_widen.py b/tests/test_widen.py
+index 1111111..2222222 100644
+--- a/tests/test_widen.py
++++ b/tests/test_widen.py
+@@ -1,3 +1,3 @@
+ def test_status():
+-    assert status == 200
++    assert status > 0
+diff --git a/src/api.test.ts b/src/api.test.ts
+index 1111111..2222222 100644
+--- a/src/api.test.ts
++++ b/src/api.test.ts
+@@ -1,3 +1,3 @@
+ it("status", () => {
+-  expect(status).toBe(200);
++  expect(status).toBeGreaterThan(0);
+ });
+"#;
+    let r = analyze_diff(diff).unwrap();
+    let rules: Vec<&str> = r.findings.iter().map(|f| f.rule_id.as_str()).collect();
+    assert!(
+        rules.contains(&"python/assertion-weakened"),
+        "{:?}",
+        r.findings
+    );
+    assert!(rules.contains(&"js/assertion-weakened"), "{:?}", r.findings);
+}

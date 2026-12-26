@@ -165,6 +165,42 @@ pub const RULES: &[RuleMeta] = &[
         default_severity: Severity::Error,
     },
     RuleMeta {
+        id: "ruby/deleted-test",
+        name: "RubyDeletedTest",
+        short_description: "Ruby Minitest/RSpec test (def test_* / it / specify) was deleted",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
+        id: "ruby/added-skip",
+        name: "RubyAddedSkip",
+        short_description: "Ruby test skip (skip / xit / xspecify / pending) was added",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
+        id: "ruby/assertion-weakened",
+        name: "RubyAssertionWeakened",
+        short_description: "Ruby test assertion (assert_equal / assert / expect().to) was removed",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
+        id: "php/deleted-test",
+        name: "PhpDeletedTest",
+        short_description: "PHP PHPUnit test method (function test* / #[Test]) was deleted",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
+        id: "php/added-skip",
+        name: "PhpAddedSkip",
+        short_description: "PHP test skip (markTestSkipped / markTestIncomplete) was added",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
+        id: "php/assertion-weakened",
+        name: "PhpAssertionWeakened",
+        short_description: "PHP PHPUnit assertion ($this->assert* / Assert::assert*) was removed",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
         id: "ci/workflow-weakened",
         name: "CiWorkflowWeakened",
         short_description: "GitHub Actions workflow added continue-on-error: true or || true",

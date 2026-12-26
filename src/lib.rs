@@ -181,7 +181,9 @@ fn is_empty_test_body_line(
             }
             false
         }
-        Language::Java | Language::CSharp | Language::Yaml => false,
+        Language::Java | Language::CSharp | Language::Ruby | Language::Php | Language::Yaml => {
+            false
+        }
     }
 }
 
