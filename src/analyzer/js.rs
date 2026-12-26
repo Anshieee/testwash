@@ -238,6 +238,26 @@ fn extract_side_items(
     }
 }
 
+/// Extract the normalized subject inside `expect(<subject>).matcher(...)`.
+fn js_expect_subject(norm: &str) -> Option<&str> {
+    let idx = norm.find("expect(")?;
+    let rest = &norm[idx + "expect(".len()..];
+    let mut depth = 1usize;
+    for (i, ch) in rest.char_indices() {
+        match ch {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(rest[..i].trim());
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 pub fn analyze(file: &FileDiff, lang: Language) -> Result<FileAnalysis> {
     let mut parser = new_parser(lang)?;
     let path = file.path().to_string();
@@ -285,6 +305,13 @@ pub fn analyze(file: &FileDiff, lang: Language) -> Result<FileAnalysis> {
 
     let (rem_left, add_left) =
         cancel_unchanged(all_rem_expects, all_add_expects, |e| e.norm.clone());
+    let mut strong_added_keys: Vec<(String, String)> = add_left
+        .iter()
+        .filter(|e| e.is_strong)
+        .filter_map(|e| {
+            js_expect_subject(&e.norm).map(|subj| (e.matcher.clone(), subj.to_string()))
+        })
+        .collect();
     let out_added_asserts: Vec<String> = add_left
         .iter()
         .filter(|e| e.is_strong)
@@ -296,6 +323,15 @@ pub fn analyze(file: &FileDiff, lang: Language) -> Result<FileAnalysis> {
     for rem in rem_left {
         if !rem.is_strong {
             continue;
+        }
+        // Updating an expected value (`expect(x).toBe(5)` -> `expect(x).toBe(4)`)
+        // keeps the same subject and strong matcher, so it is not a weakening.
+        if let Some(subj) = js_expect_subject(&rem.norm) {
+            let key = (rem.matcher.clone(), subj.to_string());
+            if let Some(pos) = strong_added_keys.iter().position(|k| k == &key) {
+                strong_added_keys.swap_remove(pos);
+                continue;
+            }
         }
         if let Some(weak) = weak_added.pop() {
             findings.push(Finding {

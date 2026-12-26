@@ -41,7 +41,7 @@ index 1111111..2222222 100644
 @@ -1,4 +1,4 @@
  #[test]
  fn adds_two_numbers() {
--    assert!(add(2, 2) == 4);
+-    assert_eq!(add(2, 2), 5);
 +    assert_eq!(add(2, 2), 4);
  }
 "#;

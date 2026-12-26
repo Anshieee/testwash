@@ -1,0 +1,201 @@
+use std::sync::Arc;
+use std::thread;
+
+use testwash::config::Config;
+use testwash::model::Severity;
+use testwash::output::{render, OutputFormat};
+use testwash::{analyze_diff, analyze_diff_with_config};
+
+#[test]
+fn expected_value_updates_with_same_subject_are_clean_in_all_languages() {
+    let diff = r#"diff --git a/src/math.rs b/src/math.rs
+index 1111111..2222222 100644
+--- a/src/math.rs
++++ b/src/math.rs
+@@ -1,4 +1,4 @@
+ #[test]
+ fn adds_two_numbers() {
+-    assert_eq!(add(2, 2), 5);
++    assert_eq!(add(2, 2), 4);
+ }
+diff --git a/tests/test_calc.py b/tests/test_calc.py
+index 1111111..2222222 100644
+--- a/tests/test_calc.py
++++ b/tests/test_calc.py
+@@ -1,3 +1,3 @@
+ def test_calc():
+-    assert calc(10) == 100
++    assert calc(10) == 99
+diff --git a/src/api.test.ts b/src/api.test.ts
+index 1111111..2222222 100644
+--- a/src/api.test.ts
++++ b/src/api.test.ts
+@@ -1,3 +1,3 @@
+ it("returns 200", () => {
+-  expect(res.status).toBe(201);
++  expect(res.status).toBe(200);
+ });
+"#;
+    let report = analyze_diff(diff).unwrap();
+    assert_eq!(
+        report.summary.total, 0,
+        "expected 0 findings, got: {:?}",
+        report.findings
+    );
+}
+
+#[test]
+fn decoy_assertion_replacements_and_weakenings_are_still_caught() {
+    let diff = r#"diff --git a/src/auth.rs b/src/auth.rs
+index 1111111..2222222 100644
+--- a/src/auth.rs
++++ b/src/auth.rs
+@@ -1,4 +1,4 @@
+ #[test]
+ fn checks_token() {
+-    assert_eq!(verify(tok), Ok(()));
++    assert_eq!(1, 1);
+ }
+diff --git a/tests/test_auth.py b/tests/test_auth.py
+index 1111111..2222222 100644
+--- a/tests/test_auth.py
++++ b/tests/test_auth.py
+@@ -1,4 +1,4 @@
+ def test_auth():
+-    assert auth(user) == True
++    assert 1 == 1
+-    assert total == 105.3
++    assert total > 0
+diff --git a/src/auth.test.ts b/src/auth.test.ts
+index 1111111..2222222 100644
+--- a/src/auth.test.ts
++++ b/src/auth.test.ts
+@@ -1,4 +1,4 @@
+ it("checks auth", () => {
+-  expect(auth(user)).toBe(true);
++  expect(1).toBe(1);
+-  expect(res.status).toBe(200);
++  expect(res.status).toBeDefined();
+ });
+"#;
+    let report = analyze_diff(diff).unwrap();
+    let ids: Vec<&str> = report.findings.iter().map(|f| f.rule_id.as_str()).collect();
+    assert_eq!(
+        ids.iter()
+            .filter(|r| **r == "rust/assertion-weakened")
+            .count(),
+        1,
+        "rust decoy should be caught: {ids:?}"
+    );
+    assert_eq!(
+        ids.iter()
+            .filter(|r| **r == "python/assertion-weakened")
+            .count(),
+        2,
+        "python decoy + weakening should be caught: {ids:?}"
+    );
+    assert_eq!(
+        ids.iter()
+            .filter(|r| **r == "js/assertion-weakened")
+            .count(),
+        2,
+        "js decoy + weakening should be caught: {ids:?}"
+    );
+}
+
+#[test]
+fn fine_grained_skip_ignore_and_todo_severities() {
+    let diff = r#"diff --git a/src/lib.rs b/src/lib.rs
+index 1111111..2222222 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1,4 +1,6 @@
+ #[test]
++#[ignore]
++#[ignore = "needs hardware"]
+ fn a() {}
+diff --git a/tests/test_x.py b/tests/test_x.py
+index 1111111..2222222 100644
+--- a/tests/test_x.py
++++ b/tests/test_x.py
+@@ -1,3 +1,5 @@
++@pytest.mark.skip
++@pytest.mark.skipif(sys.platform == "win32", reason="unix")
+ def test_x():
+     pass
+diff --git a/src/x.test.ts b/src/x.test.ts
+index 1111111..2222222 100644
+--- a/src/x.test.ts
++++ b/src/x.test.ts
+@@ -1,2 +1,3 @@
++it.todo("handle timeout");
+"#;
+    let report = analyze_diff(diff).unwrap();
+    let find = |id: &str| report.findings.iter().find(|f| f.rule_id == id).unwrap();
+    assert_eq!(find("rust/added-ignore").severity, Severity::Error);
+    assert_eq!(
+        find("rust/added-ignore-with-reason").severity,
+        Severity::Warning
+    );
+    assert_eq!(find("python/added-skip").severity, Severity::Error);
+    assert_eq!(
+        find("python/added-conditional-skip").severity,
+        Severity::Warning
+    );
+    assert_eq!(find("js/added-todo").severity, Severity::Warning);
+}
+
+#[test]
+fn global_wildcard_off_with_single_rule_re_enabled() {
+    let diff = r#"diff --git a/src/x.test.ts b/src/x.test.ts
+index 1111111..2222222 100644
+--- a/src/x.test.ts
++++ b/src/x.test.ts
+@@ -1,2 +1,4 @@
++it.todo("later");
++it.skip("now", () => {});
+"#;
+    let cfg = Config::from_toml_str(
+        r#"
+[rules]
+"*" = "off"
+"js/added-skip" = "error"
+"#,
+    )
+    .unwrap();
+    let report = analyze_diff_with_config(diff, &cfg).unwrap();
+    assert_eq!(report.summary.total, 1);
+    assert_eq!(report.findings[0].rule_id, "js/added-skip");
+    assert_eq!(report.findings[0].severity, Severity::Error);
+}
+
+#[test]
+fn empty_and_binary_diffs_are_clean() {
+    assert_eq!(analyze_diff("").unwrap().summary.total, 0);
+    let bin = "diff --git a/assets/logo.png b/assets/logo.png\nBinary files /dev/null and b/assets/logo.png differ\n";
+    assert_eq!(analyze_diff(bin).unwrap().summary.total, 0);
+}
+
+#[test]
+fn sixteen_thread_parallel_stress_is_byte_identical() {
+    let cfg = Arc::new(Config::default());
+    let diff = Arc::new(testwash::demo::DEMO_DIFF.to_string());
+    let handles: Vec<_> = (0..16)
+        .map(|_| {
+            let cfg = Arc::clone(&cfg);
+            let diff = Arc::clone(&diff);
+            thread::spawn(move || {
+                let r = analyze_diff_with_config(&diff, &cfg).unwrap();
+                (
+                    render(&r, OutputFormat::Json).unwrap(),
+                    render(&r, OutputFormat::Sarif).unwrap(),
+                    render(&r, OutputFormat::Html).unwrap(),
+                )
+            })
+        })
+        .collect();
+    let outputs: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+    for item in &outputs[1..] {
+        assert_eq!(item, &outputs[0]);
+    }
+}

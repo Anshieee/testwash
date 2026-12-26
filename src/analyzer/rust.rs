@@ -192,6 +192,22 @@ fn extract_asserts_from_side(
     out
 }
 
+/// Extract the normalized first argument of `assert_eq!(lhs, rhs)` / `assert_ne!(lhs, rhs)`.
+fn rust_assert_lhs(norm: &str) -> Option<&str> {
+    let (_, rest) = norm.split_once('(')?;
+    let rest = rest.strip_suffix(')').or_else(|| rest.strip_suffix(");"))?;
+    let mut depth = 0usize;
+    for (idx, ch) in rest.char_indices() {
+        match ch {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => return Some(rest[..idx].trim()),
+            _ => {}
+        }
+    }
+    None
+}
+
 pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
     let mut parser = new_parser()?;
     let path = file.path().to_string();
@@ -239,6 +255,11 @@ pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
     // Cancel assertions file-wide so moving an assert_eq! across hunks is not a false positive.
     let (rem_left, add_left) =
         cancel_unchanged(all_rem_asserts, all_add_asserts, |a| a.norm.clone());
+    let mut strong_added_keys: Vec<(String, String)> = add_left
+        .iter()
+        .filter(|a| a.is_strong)
+        .filter_map(|a| rust_assert_lhs(&a.norm).map(|lhs| (a.macro_name.clone(), lhs.to_string())))
+        .collect();
     let out_added_asserts: Vec<String> = add_left
         .iter()
         .filter(|a| a.is_strong)
@@ -250,6 +271,15 @@ pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
     for rem in rem_left {
         if !rem.is_strong {
             continue;
+        }
+        // Updating an expected value (`assert_eq!(add(2, 2), 5)` -> `assert_eq!(add(2, 2), 4)`)
+        // keeps the same strong macro and subject, so it is not a weakening or deletion.
+        if let Some(lhs) = rust_assert_lhs(&rem.norm) {
+            let key = (rem.macro_name.clone(), lhs.to_string());
+            if let Some(pos) = strong_added_keys.iter().position(|k| k == &key) {
+                strong_added_keys.swap_remove(pos);
+                continue;
+            }
         }
         if let Some(weak) = weak_added.pop() {
             findings.push(Finding {

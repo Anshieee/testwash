@@ -90,6 +90,16 @@ fn is_suppression_comment(text: &str) -> Option<&'static str> {
     }
 }
 
+fn py_comparison_key(norm: &str) -> Option<(String, &'static str)> {
+    let body = norm.strip_prefix("assert ")?;
+    for op in ["==", "!="] {
+        if let Some((lhs, _)) = body.split_once(op) {
+            return Some((lhs.trim().to_string(), op));
+        }
+    }
+    None
+}
+
 fn is_strong_python_assert(node: Node<'_>, src: &[u8]) -> bool {
     let mut cursor = node.walk();
     for child in node.children(&mut cursor) {
@@ -289,6 +299,11 @@ pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
 
     let (rem_left, add_left) =
         cancel_unchanged(all_rem_asserts, all_add_asserts, |a| a.norm.clone());
+    let mut strong_added_keys: Vec<(String, &'static str)> = add_left
+        .iter()
+        .filter(|a| a.is_strong)
+        .filter_map(|a| py_comparison_key(&a.norm))
+        .collect();
     let out_added_asserts: Vec<String> = add_left
         .iter()
         .filter(|a| a.is_strong)
@@ -300,6 +315,14 @@ pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
     for rem in rem_left {
         if !rem.is_strong {
             continue;
+        }
+        // Updating an expected value (`assert add(2, 2) == 5` -> `assert add(2, 2) == 4`)
+        // keeps the same subject and equality operator, so it is not a weakening.
+        if let Some(key) = py_comparison_key(&rem.norm) {
+            if let Some(pos) = strong_added_keys.iter().position(|k| k == &key) {
+                strong_added_keys.swap_remove(pos);
+                continue;
+            }
         }
         if let Some(weak) = weak_added.pop() {
             findings.push(Finding {
