@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.0] - 2026-12-26
+
+### Added
+
+- **Ruby analyzer (`src/analyzer/ruby.rs`):** powered by `tree-sitter-ruby = "0.23.1"`, adding `ruby/deleted-test` (Minitest `def test_*`, RSpec `it`/`specify`), `ruby/added-skip` (`skip`, `xit`, `xspecify`, `pending`, `skip:`), and `ruby/assertion-weakened` (`assert*`, `refute*`, `expect().to`/`not_to`, with expected-value update matching and self-comparison decoy rejection).
+- **PHP analyzer (`src/analyzer/php.rs`):** powered by `tree-sitter-php = "=0.23.11"`, adding `php/deleted-test` (`function test*`, `#[Test]`), `php/added-skip` (`markTestSkipped`, `markTestIncomplete`), and `php/assertion-weakened` (PHPUnit `assert*`/`fail`, with expected-value update matching and self-comparison decoy rejection).
+- **Distribution & install wrappers:** minimal distroless `Dockerfile` + `.dockerignore`, Homebrew formula (`Formula/testwash.rb`), and checksum-verifying zero-dependency wrappers for npm (`wrappers/npm/`) and PyPI (`wrappers/pypi/`).
+- **Real-world Ruby/PHP audit (20 merged PRs):** `rails/rails` 5/5 clean, `laravel/framework` 5/5 clean, `symfony/symfony` 5/5 clean, `rspec/rspec-core` 4/5 clean + 1 real relaxed constraint (`#3114`) caught — **0 false positives**.
+- **Engineering write-up (`docs/engineering-writeup.md`)** and updated `ROADMAP.md`.
+
+### Changed
+
+- **Java skip-edit cancellation (`src/analyzer/java.rs`):** keys `@Disabled`/`@Ignore` on `(annotation_name, method_name)` when the enclosing method is visible, falling back to `(annotation_name, annotation_arg)` so un-disabling one test cannot hide disabling another test in the same diff.
+- **Expanded benchmark manifest (`benchmarks/manifest.json`):** now tracks **60 patches** (14 checked-in adversarial patches across Rust, Python, TS/JS, Go, Java, C#, CI, and policy — **14/14 caught, 4.12 ms p50** — plus 46 SHA-256-pinned real merged OSS PRs).
+- **README & repo cleanup:** synced all 38 rules in `README.md`, removed unreferenced `docs/report-preview.png`, and added a widened-matcher regression test in `tests/rigor.rs`.
+
 ## [0.14.1] - 2026-12-26
 
 ### Fixed

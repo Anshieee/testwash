@@ -6,7 +6,7 @@
 
 Fast, zero-LLM, cross-language **test-weakening CI gate** written in Rust with `tree-sitter`.
 
-`testwash` scans a `git diff` (via file, stdin, or `--base`/`--head`) and catches deleted tests, newly skipped tests, lint/type suppressions, swallowed errors, loosened tolerances, and weakened assertions across **Rust**, **Python**, **TypeScript/JavaScript**, **Go**, **Java**, and **C#/.NET** — using real AST parsing so string literals, docstrings, comments, and moved/reformatted tests don't trigger false positives.
+`testwash` scans a `git diff` (via file, stdin, or `--base`/`--head`) and catches deleted tests, newly skipped tests, lint/type suppressions, swallowed errors, loosened tolerances, and weakened assertions across **Rust**, **Python**, **TypeScript/JavaScript**, **Go**, **Java**, **C#/.NET**, **Ruby**, and **PHP** — using real AST parsing so string literals, docstrings, comments, and moved/reformatted tests don't trigger false positives.
 
 ![testwash standalone offline HTML report showing findings across multiple languages](docs/report-preview.svg)
 
@@ -162,6 +162,12 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
 | `csharp/deleted-test` | error | Deleted C# test method (`[Fact]` / `[Theory]` / `[Test]` / `[TestCase]` / `[TestMethod]`) |
 | `csharp/added-skip` | error | Newly added C# test skip (`Skip = ...` / `[Ignore]` / `Assert.Ignore`) |
 | `csharp/assertion-weakened` | error | Removed or weakened C# test assertion (`Assert.Equal` / `Assert.NotEqual` / `Assert.AreEqual` / etc.) |
+| `ruby/deleted-test` | error | Deleted Ruby Minitest/RSpec test (`def test_*` / `it` / `specify`) |
+| `ruby/added-skip` | error | Newly added Ruby test skip (`skip` / `xit` / `xspecify` / `pending`) |
+| `ruby/assertion-weakened` | error | Removed or weakened Ruby test assertion (`assert_equal` / `assert` / `expect().to`) |
+| `php/deleted-test` | error | Deleted PHP PHPUnit test method (`function test*` / `#[Test]`) |
+| `php/added-skip` | error | Newly added PHP test skip (`markTestSkipped` / `markTestIncomplete`) |
+| `php/assertion-weakened` | error | Removed or weakened PHP PHPUnit assertion (`$this->assert*` / `Assert::assert*`) |
 | `ci/workflow-weakened` | warning | Added `continue-on-error: true` or `|| true` in `.github/workflows/*.yml` |
 | `deep/tautology-assert` | error *(strict)* | Trivial tautology (`assert True`, `assert 1 == 1`, `assert_eq!(x, x)`, `expect(true).toBe(true)`) |
 | `deep/empty-test-body` | error *(strict)* | Empty or pass-only test body across Rust, Python, JS/TS, and Go |
@@ -176,7 +182,7 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
   with:
     fetch-depth: 0
 
-- uses: Echolonius/testwash@v0.14.1
+- uses: Echolonius/testwash@v0.15.0
   with:
     format: sarif
     sarif-file: testwash.sarif
@@ -189,7 +195,7 @@ After installing `testwash` (`install.sh`, `install.ps1`, or `cargo install test
 ```yaml
 repos:
   - repo: https://github.com/Echolonius/testwash
-    rev: v0.14.1
+    rev: v0.15.0
     hooks:
       - id: testwash
 ```
@@ -197,7 +203,7 @@ repos:
 ### Post findings as a PR comment (Markdown)
 
 ```yaml
-- uses: Echolonius/testwash@v0.14.1
+- uses: Echolonius/testwash@v0.15.0
   id: tw
   continue-on-error: true
   with:
@@ -256,6 +262,8 @@ js = true
 go = true
 java = true
 csharp = true
+ruby = true
+php = true
 
 [rules]
 "rust/added-allow" = "off"          # turn one rule off
