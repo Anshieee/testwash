@@ -4,6 +4,10 @@ Fast, zero-LLM, cross-language **test-weakening CI gate** written in Rust with `
 
 `testwash` scans a `git diff` (via file, stdin, or `--base`/`--head`) and catches deleted tests, newly skipped tests, lint/type suppressions, swallowed errors, loosened tolerances, and weakened assertions across **Rust**, **Python**, and **TypeScript/JavaScript** — using real AST parsing so string literals, docstrings, comments, and moved/reformatted tests don't trigger false positives.
 
+![testwash standalone offline HTML report showing findings across TypeScript, Rust, and Python](docs/report-preview.png)
+
+*Generated locally with `testwash --demo --format html --output report.html` (zero JS, zero network requests, strict CSP `default-src 'none'`). Notice `src/math.rs` (`assert_eq!(add(2, 2), 5)` → `4`) is cleanly ignored.*
+
 ## Real-World Benchmark (v0.2.0)
 
 Measured on the standalone stripped release binary (**`6.43 MB`**, zero runtime, zero network, zero LLM) across 15 recent merged pull requests:
