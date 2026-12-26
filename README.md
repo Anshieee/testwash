@@ -1,5 +1,9 @@
 # testwash
 
+[![crates.io](https://img.shields.io/crates/v/testwash.svg)](https://crates.io/crates/testwash)
+[![GitHub Release](https://img.shields.io/github/v/release/Echolonius/testwash)](https://github.com/Echolonius/testwash/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey.svg)](LICENSE)
+
 Fast, zero-LLM, cross-language **test-weakening CI gate** written in Rust with `tree-sitter`.
 
 `testwash` scans a `git diff` (via file, stdin, or `--base`/`--head`) and catches deleted tests, newly skipped tests, lint/type suppressions, swallowed errors, loosened tolerances, and weakened assertions across **Rust**, **Python**, **TypeScript/JavaScript**, and **Go** — using real AST parsing so string literals, docstrings, comments, and moved/reformatted tests don't trigger false positives.
@@ -24,15 +28,15 @@ Measured on the standalone stripped release binary (**`6.43 MB`**, zero runtime,
 
 `testwash` is a single standalone binary with no background services, no accounts, and no leftover files.
 
-**Download a pre-built release** (Linux x86_64, macOS arm64, Windows x86_64):
-
-- Grab the latest archive (and `SHA256SUMS.txt` to verify) from [GitHub Releases](https://github.com/Echolonius/testwash/releases/latest) and place the `testwash` binary anywhere on your `PATH`.
-
-**Or build from source with Cargo:**
+**Install from crates.io (one line):**
 
 ```bash
-cargo install --git https://github.com/Echolonius/testwash.git
+cargo install testwash
 ```
+
+**Or download a pre-built release** (Linux x86_64, macOS arm64, Windows x86_64):
+
+- Grab the latest archive (and `SHA256SUMS.txt` to verify) from [GitHub Releases](https://github.com/Echolonius/testwash/releases/latest) and place the `testwash` binary anywhere on your `PATH`.
 
 ### Uninstall cleanly
 
