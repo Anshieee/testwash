@@ -12,15 +12,17 @@ Fast, zero-LLM, cross-language **test-weakening CI gate** written in Rust with `
 
 *Generated locally with `testwash --demo --format html --output report.html` (zero JS, zero network requests, strict CSP `default-src 'none'`). Notice `src/math.rs` (`assert_eq!(add(2, 2), 5)` → `4`) is cleanly ignored.*
 
-## Real-World Benchmark (v0.2.0)
+## Real-World Benchmark (v0.3.x)
 
-Measured on the standalone stripped release binary (**`6.43 MB`**, zero runtime, zero network, zero LLM) across 15 recent merged pull requests:
+Measured on the standalone stripped release binary (**`6.68 MB`**, zero runtime, zero network, zero LLM) across 27 real merged pull requests:
 
-| Repository (Language) | Speed per PR | Hard Errors |
+| Repository (Language) | Speed per PR | Notes |
 | --- | --- | --- |
-| `clap-rs/clap` (Rust) | **9–13 ms** | 0 of 5 |
-| `pytest-dev/pytest` (Python) | **9–14 ms** | 0 of 5 *(1 conditional `skipif` warning)* |
-| `vitest-dev/vitest` (TypeScript) | **9–12 ms** | 0 of 5 |
+| `clap-rs/clap` (Rust) | **9–13 ms** | 0 of 5 hard errors |
+| `pytest-dev/pytest` (Python) | **9–14 ms** | 0 of 5 hard errors *(1 conditional `skipif` warning)* |
+| `vitest-dev/vitest` (TypeScript) | **9–12 ms** | 0 of 5 hard errors |
+| `cli/cli` (Go) | **12–15 ms** *(69 ms on 275 KB PR)* | 5 of 6 clean *(1 large PR added 3 real `t.Skip` calls + removed assertions)* |
+| `gin-gonic/gin` (Go) | **12–19 ms** | 5 of 6 clean *(1 refactor PR had 1 `assert.NoError` flag after `go.rs` modernization fix)* |
 
 ## 30-Second Quickstart
 

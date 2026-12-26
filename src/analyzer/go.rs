@@ -186,22 +186,33 @@ fn extract_side_items(
     }
 }
 
-/// Extract the subject (last argument) of `assert.Equal(t, expected, actual)` for expected-value updates.
-fn go_assert_subject(node_norm: &str) -> Option<&str> {
+/// Extract `(expected, actual)` arguments of `assert.Equal(t, expected, actual)`.
+fn go_assert_expected_actual(node_norm: &str) -> Option<(&str, &str)> {
     let (_, rest) = node_norm.split_once('(')?;
     let rest = rest.strip_suffix(')')?;
     let mut depth = 0usize;
-    let mut last_comma = None;
+    let mut commas = Vec::new();
     for (idx, ch) in rest.char_indices() {
         match ch {
             '(' | '[' | '{' => depth += 1,
             ')' | ']' | '}' => depth = depth.saturating_sub(1),
-            ',' if depth == 0 => last_comma = Some(idx),
+            ',' if depth == 0 => commas.push(idx),
             _ => {}
         }
     }
-    let idx = last_comma?;
-    Some(rest[idx + 1..].trim())
+    if commas.len() < 2 {
+        return None;
+    }
+    let expected = rest[commas[0] + 1..commas[1]].trim();
+    let actual = rest[commas[1] + 1..].trim();
+    Some((expected, actual))
+}
+
+fn is_trivial_literal(s: &str) -> bool {
+    matches!(
+        s.trim(),
+        "0" | "1" | "true" | "false" | "nil" | "\"\"" | "''"
+    )
 }
 
 #[allow(dead_code)]
@@ -275,11 +286,12 @@ pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
     }
 
     let (rem_a_left, add_a_left) = cancel_unchanged(rem_asserts, add_asserts, |a| a.norm.clone());
-    let mut added_subject_keys: Vec<(String, String)> = add_a_left
+    let mut added_equal_parts: Vec<(String, String, String)> = add_a_left
         .iter()
         .filter_map(|a| {
             if a.callee.ends_with(".Equal") || a.callee.ends_with(".EqualValues") {
-                go_assert_subject(&a.norm).map(|s| (a.callee.clone(), s.to_string()))
+                go_assert_expected_actual(&a.norm)
+                    .map(|(exp, act)| (a.callee.clone(), exp.to_string(), act.to_string()))
             } else {
                 None
             }
@@ -291,10 +303,12 @@ pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
     if in_test_file {
         for rem in rem_a_left {
             if rem.callee.ends_with(".Equal") || rem.callee.ends_with(".EqualValues") {
-                if let Some(subj) = go_assert_subject(&rem.norm) {
-                    let key = (rem.callee.clone(), subj.to_string());
-                    if let Some(pos) = added_subject_keys.iter().position(|k| k == &key) {
-                        added_subject_keys.swap_remove(pos);
+                if let Some((exp, act)) = go_assert_expected_actual(&rem.norm) {
+                    if let Some(pos) = added_equal_parts.iter().position(|(c, a_exp, a_act)| {
+                        c == &rem.callee
+                            && (a_act == act || (!is_trivial_literal(exp) && a_exp == exp))
+                    }) {
+                        added_equal_parts.swap_remove(pos);
                         continue;
                     }
                 }
