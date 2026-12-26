@@ -317,26 +317,23 @@ impl Config {
             return false;
         }
 
-        let has_threshold = self.max_errors.is_some() || self.max_warnings.is_some();
-        if has_threshold {
-            if let Some(max_e) = self.max_errors {
-                if errors > max_e {
-                    return true;
-                }
+        if let Some(max_e) = self.max_errors {
+            if errors > max_e {
+                return true;
             }
-            if let Some(max_w) = self.max_warnings {
-                if warnings > max_w {
-                    return true;
-                }
-            }
-            return false;
+        } else if errors > 0 {
+            return true;
         }
 
-        match fail_on {
-            FailOn::Warning => (errors + warnings) > 0,
-            FailOn::Error => errors > 0,
-            FailOn::Never => false,
+        if let Some(max_w) = self.max_warnings {
+            if warnings > max_w {
+                return true;
+            }
+        } else if fail_on == FailOn::Warning && warnings > 0 {
+            return true;
         }
+
+        false
     }
 }
 

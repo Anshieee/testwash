@@ -39,18 +39,7 @@ fn is_go_test_file(path: &str) -> bool {
 }
 
 fn is_skip_call(callee: &str) -> bool {
-    matches!(
-        callee,
-        "t.Skip"
-            | "t.Skipf"
-            | "t.SkipNow"
-            | "b.Skip"
-            | "b.Skipf"
-            | "b.SkipNow"
-            | "f.Skip"
-            | "f.Skipf"
-            | "f.SkipNow"
-    )
+    callee.ends_with(".Skip") || callee.ends_with(".Skipf") || callee.ends_with(".SkipNow")
 }
 
 fn is_assertion_call(callee: &str) -> bool {
@@ -64,22 +53,42 @@ fn is_assertion_call(callee: &str) -> bool {
             | "t.Fail"
             | "require.Equal"
             | "require.EqualValues"
+            | "require.NotEqual"
             | "require.Exactly"
             | "require.NoError"
             | "require.Error"
+            | "require.ErrorIs"
+            | "require.ErrorAs"
             | "require.True"
             | "require.False"
             | "require.Nil"
             | "require.NotNil"
+            | "require.Contains"
+            | "require.Len"
+            | "require.Empty"
+            | "require.NotEmpty"
+            | "require.JSONEq"
+            | "require.Panics"
+            | "require.ElementsMatch"
             | "assert.Equal"
             | "assert.EqualValues"
+            | "assert.NotEqual"
             | "assert.Exactly"
             | "assert.NoError"
             | "assert.Error"
+            | "assert.ErrorIs"
+            | "assert.ErrorAs"
             | "assert.True"
             | "assert.False"
             | "assert.Nil"
             | "assert.NotNil"
+            | "assert.Contains"
+            | "assert.Len"
+            | "assert.Empty"
+            | "assert.NotEmpty"
+            | "assert.JSONEq"
+            | "assert.Panics"
+            | "assert.ElementsMatch"
     )
 }
 
@@ -210,11 +219,13 @@ fn go_assert_expected_actual(node_norm: &str) -> Option<(&str, &str)> {
     Some((expected, actual))
 }
 
-fn is_trivial_literal(s: &str) -> bool {
-    matches!(
-        s.trim(),
-        "0" | "1" | "true" | "false" | "nil" | "\"\"" | "''"
-    )
+fn is_literal_expr(s: &str) -> bool {
+    let t = s.trim();
+    matches!(t, "true" | "false" | "nil" | "\"\"" | "''")
+        || ((t.starts_with('"') && t.ends_with('"'))
+            || (t.starts_with('`') && t.ends_with('`'))
+            || (t.starts_with('\'') && t.ends_with('\'')))
+        || t.parse::<f64>().is_ok()
 }
 
 pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
@@ -308,7 +319,7 @@ pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
                 if let Some((exp, act)) = go_assert_expected_actual(&rem.norm) {
                     if let Some(pos) = added_equal_parts.iter().position(|(c, a_exp, a_act)| {
                         c == &rem.callee
-                            && (a_act == act || (!is_trivial_literal(exp) && a_exp == exp))
+                            && (a_act == act || (!is_literal_expr(exp) && a_exp == exp))
                     }) {
                         added_equal_parts.swap_remove(pos);
                         continue;

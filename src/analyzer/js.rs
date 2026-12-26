@@ -20,6 +20,7 @@ struct JsItem {
 #[derive(Debug, Clone)]
 struct JsExpect {
     matcher: String,
+    polarity: String,
     is_strong: bool,
     line: usize,
     evidence: String,
@@ -90,16 +91,33 @@ fn is_skip_or_only_callee(func_text: &str) -> bool {
             | "xdescribe"
             | "it[\"skip\"]"
             | "it['skip']"
+            | "it[`skip`]"
             | "test[\"skip\"]"
             | "test['skip']"
+            | "test[`skip`]"
             | "describe[\"skip\"]"
             | "describe['skip']"
+            | "describe[`skip`]"
             | "it[\"only\"]"
             | "it['only']"
+            | "it[`only`]"
             | "test[\"only\"]"
             | "test['only']"
+            | "test[`only`]"
             | "describe[\"only\"]"
             | "describe['only']"
+            | "describe[`only`]"
+            | "test.fixme"
+            | "describe.fixme"
+            | "it.fails"
+            | "it.failing"
+            | "test.fails"
+            | "test.failing"
+            | "it.skipIf"
+            | "test.skipIf"
+            | "describe.skipIf"
+            | "it.runIf"
+            | "test.runIf"
     ) || func_text.ends_with(".skip")
         || func_text.ends_with(".skip.each")
         || func_text.ends_with(".each.skip")
@@ -107,6 +125,7 @@ fn is_skip_or_only_callee(func_text: &str) -> bool {
         || func_text.ends_with(".only.each")
         || func_text.ends_with(".each.only")
         || func_text.ends_with(".todo")
+        || func_text.ends_with(".fixme")
 }
 
 fn first_arg_text(node: Node<'_>, src: &[u8]) -> Option<String> {
@@ -249,8 +268,10 @@ fn extract_side_items(
                                                 )
                                                 .unwrap_or(0);
                                                 let norm = normalize_ws(full_call);
+                                                let polarity = js_expect_polarity(&norm, matcher);
                                                 out.expects.push(JsExpect {
                                                     matcher: matcher.to_string(),
+                                                    polarity,
                                                     is_strong: strong,
                                                     line: line_no,
                                                     evidence: norm.clone(),
@@ -294,6 +315,38 @@ fn js_expect_subject(norm: &str) -> Option<&str> {
         }
     }
     None
+}
+
+/// Extract chaining modifiers between `expect(...)` and `.<matcher>(...)` (e.g. `.not`, `.resolves`, `.rejects`).
+fn js_expect_polarity(norm: &str, matcher: &str) -> String {
+    let Some(idx) = norm.find("expect(") else {
+        return String::new();
+    };
+    let rest = &norm[idx + "expect(".len()..];
+    let mut depth = 1usize;
+    let mut after_expect = None;
+    for (i, ch) in rest.char_indices() {
+        match ch {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    after_expect = Some(&rest[i + 1..]);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let Some(chain) = after_expect else {
+        return String::new();
+    };
+    let needle = format!(".{matcher}(");
+    let prefix = chain
+        .rfind(&needle)
+        .map(|pos| &chain[..pos])
+        .unwrap_or(chain);
+    prefix.chars().filter(|c| !c.is_whitespace()).collect()
 }
 
 /// Extract the normalized argument inside `expect(...).<matcher>(<arg>)`.
@@ -341,7 +394,7 @@ pub fn analyze(file: &FileDiff, lang: Language) -> Result<FileAnalysis> {
     }
 
     let (rem_left, add_left) = cancel_unchanged(rem.expects, add.expects, |e| e.norm.clone());
-    let mut strong_added_keys: Vec<(String, String)> = add_left
+    let mut strong_added_keys: Vec<(String, String, String)> = add_left
         .iter()
         .filter(|e| e.is_strong)
         .filter_map(|e| {
@@ -352,7 +405,7 @@ pub fn analyze(file: &FileDiff, lang: Language) -> Result<FileAnalysis> {
                     return None;
                 }
             }
-            Some((e.matcher.clone(), subj.to_string()))
+            Some((e.matcher.clone(), e.polarity.clone(), subj.to_string()))
         })
         .collect();
     let out_added_asserts: Vec<String> = add_left
@@ -368,9 +421,9 @@ pub fn analyze(file: &FileDiff, lang: Language) -> Result<FileAnalysis> {
             continue;
         }
         // Updating an expected value (`expect(x).toBe(5)` -> `expect(x).toBe(4)`)
-        // keeps the same subject and strong matcher, so it is not a weakening.
+        // keeps the same subject, polarity, and strong matcher, so it is not a weakening.
         if let Some(subj) = js_expect_subject(&rem.norm) {
-            let key = (rem.matcher.clone(), subj.to_string());
+            let key = (rem.matcher.clone(), rem.polarity.clone(), subj.to_string());
             if let Some(pos) = strong_added_keys.iter().position(|k| k == &key) {
                 strong_added_keys.swap_remove(pos);
                 continue;

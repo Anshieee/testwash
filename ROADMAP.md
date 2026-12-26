@@ -4,24 +4,24 @@
 
 ---
 
-## Shipped (v0.1 – v0.5)
+## Shipped (v0.1 – v0.12)
 
-- Standalone Rust binary (`6.68 MB`) with **0 runtime dependencies**, **~9–19 ms** per typical PR across 30 real merged PRs.
+- Standalone Rust binary (`~6.7 MB`) with **0 runtime dependencies**, **~9–19 ms** per typical PR across 27 unique real merged PRs.
 - **4 languages + CI YAML:** Rust, Python, TypeScript/JavaScript, Go, and `.github/workflows/*.yml`.
-- **23 toggleable rules** (including `strict` tautology checks, broad `except`, loosened tolerances, JS alias tracking, and CI workflow weakening).
-- **Profiles & customization:** `--profile fast | standard | strict`, `testwash.toml`, wildcards, globs, thresholds, report-only mode, inline `testwash:allow` with visible `suppressed` counts.
-- **Outputs:** `text`, `json`, `sarif` (v2.1.0), standalone zero-JS strict-CSP `html`, and PR-ready `markdown`.
-- **Supply-chain trust:** SHA256 checksums, automated GitHub + `crates.io` releases, 16-thread byte-determinism tests, and [`TRANSPARENCY.md`](TRANSPARENCY.md).
+- **26 toggleable rules** (including `strict` tautology & empty-test checks, broad `except`, loosened tolerances, JS alias tracking, CI workflow weakening, `diff/policy-modified`, and `diff/line-truncated`).
+- **Profiles & customization:** `--profile fast | standard | strict`, `testwash.toml`, wildcards, globs, thresholds, report-only mode, baseline/ratchet mode (`--baseline` / `--write-baseline`), inline `testwash:allow` with visible `suppressed` counts (policy/truncation rules cannot be silenced inline).
+- **Outputs:** `text`, `json`, `sarif` (v2.1.0), standalone zero-JS strict-CSP `html`, PR-ready `markdown`, single-line agent `hook`, and `--stats`.
+- **Install & workflow integrations:** one-line checksum-verified installers (`scripts/install.sh`, `scripts/install.ps1`), `.pre-commit-hooks.yaml` (`--staged`), and composite GitHub Action (`action.yml`).
+- **Supply-chain trust:** SHA256 checksums, signed Sigstore/GitHub build provenance attestations, automated GitHub + `crates.io` releases, 16-thread byte-determinism tests, deterministic fuzz/invariant tests, and [`TRANSPARENCY.md`](TRANSPARENCY.md).
 
 ---
 
-## Near-Term (v0.6 – v0.8)
+## Near-Term (v0.13+)
 
-- **Empty/hollow test body detection** (`deep/empty-test-body` in `--profile strict`).
-- **One-line checksum-verified installers** (`scripts/install.sh`, `scripts/install.ps1`) for non-Rust users.
-- **PR-comment workflow recipe** using `--format markdown` with sticky comment updates (no spam).
+- **Reproducible benchmark corpus:** checked-in labeled manifest + harness measuring precision, recall, FP rate, and p50/p95 latency on every release.
+- **Multi-OS CI matrix & extra targets:** macOS/Windows CI runs plus `linux-aarch64` / `macos-x86_64` release archives.
 - **Community language analyzers:** Java (`#1`), C# / .NET (`#3`), Ruby, and PHP — each isolated in `src/analyzer/<lang>.rs`.
-- **More real-world benchmark corpora:** measure precision/recall across 100+ historical PRs per language and track regression metrics on every release.
+- **Package manager wrappers:** Homebrew tap, npm (`npx`), PyPI (`uvx`/`pipx`), and minimal OCI container image.
 
 ---
 

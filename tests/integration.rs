@@ -400,8 +400,8 @@ index 1111111..2222222 100644
  def test_one():
      assert 1 == 1
 +@pytest.mark.skipif(
-+    True,
-+    reason="always skipped",
++    sys.platform == "win32",
++    reason="unix only",
 +)
 +def test_two():
 +    assert 2 == 2

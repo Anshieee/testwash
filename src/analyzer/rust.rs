@@ -58,7 +58,21 @@ fn classify_attribute(attr_node: Node<'_>, src: &[u8]) -> Option<AttrKind> {
                 if full == "cfg(test)" {
                     return Some(AttrKind::Test);
                 }
-                if full == "cfg(false)" || full == "cfg(any())" || full == "cfg(not(all()))" {
+                if matches!(
+                    full.as_str(),
+                    "cfg(false)"
+                        | "cfg(any())"
+                        | "cfg(not(all()))"
+                        | "cfg(all(false))"
+                        | "cfg(any(false))"
+                        | "cfg(all(any()))"
+                ) {
+                    return Some(AttrKind::Ignore);
+                }
+            }
+            if name == "cfg_attr" {
+                let full = normalize_ws(child.utf8_text(src).ok()?).replace(' ', "");
+                if full.ends_with(",ignore)") || full.contains(",ignore,") {
                     return Some(AttrKind::Ignore);
                 }
             }
@@ -157,11 +171,12 @@ fn extract_asserts_from_side(
             if let Some(macro_node) = node.child_by_field_name("macro") {
                 if let Ok(name) = macro_node.utf8_text(snippet.as_bytes()) {
                     let name = name.trim();
+                    let short_name = name.rsplit("::").next().unwrap_or(name);
                     let is_strong = matches!(
-                        name,
+                        short_name,
                         "assert_eq" | "assert_ne" | "debug_assert_eq" | "debug_assert_ne"
                     );
-                    let is_weak = matches!(name, "assert" | "debug_assert");
+                    let is_weak = matches!(short_name, "assert" | "debug_assert");
                     if is_strong || is_weak {
                         if let Some(line_no) = touches_changed(
                             node.start_position().row,
@@ -172,7 +187,7 @@ fn extract_asserts_from_side(
                             let raw_text = node.utf8_text(snippet.as_bytes()).unwrap_or("").trim();
                             let norm = normalize_ws(raw_text);
                             out.push(RustAssert {
-                                macro_name: format!("{name}!"),
+                                macro_name: format!("{short_name}!"),
                                 is_strong,
                                 line: line_no,
                                 evidence: norm.clone(),
@@ -344,7 +359,20 @@ pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
 
     let (_, new_ignores) = cancel_unchanged(removed_ignores, added_ignores, |a| a.key.clone());
     for attr in new_ignores {
-        let has_reason = attr.evidence.contains("ignore") && attr.evidence.contains('=');
+        let has_reason = attr
+            .evidence
+            .split_once('=')
+            .map(|(lhs, rhs)| {
+                lhs.contains("ignore")
+                    && !rhs
+                        .trim()
+                        .trim_end_matches(']')
+                        .trim()
+                        .trim_matches('"')
+                        .trim()
+                        .is_empty()
+            })
+            .unwrap_or(false);
         let (rule_id, severity, message) = if has_reason {
             (
                 "rust/added-ignore-with-reason",

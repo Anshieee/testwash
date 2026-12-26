@@ -145,6 +145,8 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
 | `deep/tautology-assert` | error *(strict)* | Trivial tautology (`assert True`, `assert 1 == 1`, `assert_eq!(x, x)`, `expect(true).toBe(true)`) |
 | `deep/empty-test-body` | error *(strict)* | Empty or pass-only test body across Rust, Python, JS/TS, and Go |
 | `diff/test-file-renamed` | error | Test file renamed out of test discovery (or to a non-code extension) |
+| `diff/line-truncated` | warning | Diff line in a test file exceeded the 8 KiB parser cap and was not inspected |
+| `diff/policy-modified` | warning | PR modified `testwash.toml` or a baseline JSON file (cannot be silenced by `testwash:allow`) |
 
 ## GitHub Action
 
@@ -153,7 +155,7 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
   with:
     fetch-depth: 0
 
-- uses: Echolonius/testwash@v0.7.0
+- uses: Echolonius/testwash@v0.12.0
   with:
     format: sarif
     sarif-file: testwash.sarif
@@ -166,7 +168,7 @@ After installing `testwash` (`install.sh`, `install.ps1`, or `cargo install test
 ```yaml
 repos:
   - repo: https://github.com/Echolonius/testwash
-    rev: v0.7.0
+    rev: v0.12.0
     hooks:
       - id: testwash
 ```
@@ -174,7 +176,7 @@ repos:
 ### Post findings as a PR comment (Markdown)
 
 ```yaml
-- uses: Echolonius/testwash@v0.7.0
+- uses: Echolonius/testwash@v0.12.0
   id: tw
   continue-on-error: true
   with:
@@ -218,6 +220,7 @@ testwash --list-rules
 Example `testwash.toml`:
 
 ```toml
+profile = "standard"      # "fast", "standard", or "strict"
 fail_on = "warning"       # "warning", "error", or "never" (report-only)
 max_errors = 0            # optional numeric threshold
 max_warnings = 5          # optional numeric threshold
@@ -229,6 +232,7 @@ ignore = ["examples/**"]  # always wins over include
 rust = true
 python = true
 js = true
+go = true
 
 [rules]
 "rust/added-allow" = "off"          # turn one rule off
@@ -239,26 +243,53 @@ js = true
 Everything can also be overridden on the command line:
 
 ```bash
+testwash --profile strict --base origin/main
 testwash --disable-rule rust/added-allow --max-warnings 2 --base origin/main
 testwash --ignore "legacy/**" --fail-on never
-testwash --no-config --base origin/main
+testwash --no-config --stats --base origin/main
 ```
 
-## Known Limitations (v0.1.0)
+## Known Limitations
 
-- JS/TS variable alias tracking (e.g. `const skipIt = it.skip; skipIt("...", ...)`) is not yet resolved across statements (planned for v0.2).
-- `it.each` → `it.skip.each` emits both `js/added-skip` and `js/deleted-test`.
+- Cross-file/import JS/TS variable alias tracking is not yet resolved across files (single-file aliases like `const s = it.skip; s(...)` are caught since v0.4.0).
 - Non-trivial assertion weakenings (e.g. `assert x == 1` → `assert x > 0` or `expect(x).toBe(1)` → `toBeGreaterThan(0)`) are reported as removed assertions rather than paired weakenings.
+- `testwash` is a static diff guardrail — it does not execute your tests or prove runtime correctness.
 
 ## For AI Coding Agents
 
 `testwash` is designed to be safe and effortless for agents and automation to integrate:
 
-- **Zero runtime / zero network:** single `6.43 MB` binary, deterministic exit codes (`0` clean, `1` findings, `2` error).
+- **Zero runtime / zero network:** single `~6.7 MB` binary, deterministic exit codes (`0` clean, `1` findings, `2` error).
 - **Discoverable:** run `testwash --list-rules` or `testwash --print-default-config`.
-- **Machine-readable:** `--format json`, `--format hook` (single-line `allow`/`block` JSON for agent hooks), and `--format sarif` (v2.1.0), plus atomic `--output <path>`.
+- **Machine-readable:** `--format json`, `--format hook` (single-line `allow`/`block` JSON for agent hooks), `--format sarif` (v2.1.0), and `--stats` (single stderr summary line), plus atomic `--output <path>`.
 - **Zero lock-in:** remove the binary (and optional `testwash.toml`) to uninstall completely.
 - **Self-verifiable:** read [`TRANSPARENCY.md`](TRANSPARENCY.md) for a 60-second audit map linking every claim directly to source.
+
+### OpenAI Codex CLI (`AGENTS.md`)
+
+```markdown
+Before finishing a task, run `testwash --staged --format hook`.
+If `"decision": "block"` is returned, fix the weakened/skipped test instead of suppressing it.
+```
+
+### Claude Code (`settings.json` hook)
+
+```json
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "testwash --staged --format hook"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
 
 ## License
 

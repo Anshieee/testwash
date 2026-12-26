@@ -6,23 +6,54 @@ fn is_workflow_file(path: &str) -> bool {
     norm.contains(".github/workflows/") && (norm.ends_with(".yml") || norm.ends_with(".yaml"))
 }
 
+/// Strip a trailing YAML `# comment` only when `#` occurs outside quotes.
+fn strip_yaml_comment(line: &str) -> &str {
+    let bytes = line.as_bytes();
+    let mut quote: Option<u8> = None;
+    let mut escaped = false;
+    for (i, &b) in bytes.iter().enumerate() {
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' && q == b'"' {
+                escaped = true;
+            } else if b == q {
+                quote = None;
+            }
+            continue;
+        }
+        match b {
+            b'"' | b'\'' => quote = Some(b),
+            b'#' => return line[..i].trim(),
+            _ => {}
+        }
+    }
+    line.trim()
+}
+
 fn is_weakening_ci_line(line: &str) -> Option<&'static str> {
     let trimmed = line.trim();
     if trimmed.is_empty() || trimmed.starts_with('#') {
         return None;
     }
-    // Strip trailing YAML comments so prose mentioning `|| true` doesn't trigger.
-    let code = trimmed.split('#').next().unwrap_or(trimmed).trim();
+    let code = strip_yaml_comment(trimmed);
     let lower = code.to_ascii_lowercase();
-    if let Some(val) = lower.strip_prefix("continue-on-error:") {
+    if let Some((key, val)) = lower.split_once(':') {
+        let key_t = key.trim();
         let v = val.trim().trim_matches('"').trim_matches('\'');
-        if v == "true" || v == "yes" || v.contains("true") && v.starts_with("${{") {
+        if key_t == "continue-on-error"
+            && (v == "true" || v == "yes" || (v.contains("true") && v.starts_with("${{")))
+        {
             return Some("continue-on-error: true");
         }
-    }
-    if let Some(val) = lower.strip_prefix("if:") {
-        let v = val.trim().trim_matches('"').trim_matches('\'');
-        if v == "false" || v == "${{ false }}" || v == "${{false}}" {
+        if key_t == "if"
+            && (v == "false"
+                || v == "0"
+                || v == "${{ false }}"
+                || v == "${{false}}"
+                || v == "${{ !true }}"
+                || v == "${{!true}}")
+        {
             return Some("if: false");
         }
     }
@@ -30,14 +61,26 @@ fn is_weakening_ci_line(line: &str) -> Option<&'static str> {
         Some("|| true")
     } else if lower.contains("|| exit 0") || lower.contains("||exit 0") {
         Some("|| exit 0")
+    } else if lower.contains("|| return 0") || lower.contains("||return 0") {
+        Some("|| return 0")
     } else if lower.contains("; true") || lower.contains(";true") {
         Some("; true")
     } else if lower.contains("; exit 0") || lower.contains(";exit 0") {
         Some("; exit 0")
+    } else if lower.contains("; :") || lower.contains(";:") {
+        Some("; :")
     } else if lower.contains("|| :") {
         Some("|| :")
-    } else if lower.contains("set +e") {
+    } else if lower.contains("set +e") || lower.contains("set +o errexit") {
         Some("set +e")
+    } else if lower.contains("--passwithnotests") {
+        Some("--passWithNoTests")
+    } else if lower.contains("--collect-only") {
+        Some("--collect-only")
+    } else if lower.contains("--no-run") {
+        Some("--no-run")
+    } else if lower.contains("go test") && lower.contains("-run ^$") {
+        Some("go test -run ^$")
     } else {
         None
     }

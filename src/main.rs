@@ -206,12 +206,31 @@ fn load_and_merge_config(cli: &Cli) -> Result<Config> {
         if !is_valid_rule_selector(rule) {
             bail!("unknown rule `{rule}` in --enable-rule (run `testwash --list-rules` to see valid IDs)");
         }
-        let default_mode = RULES
-            .iter()
-            .find(|r| r.id == rule)
-            .map(|r| RuleMode::from_severity(r.default_severity))
-            .unwrap_or(RuleMode::Warning);
-        cfg.rules.insert(rule.clone(), default_mode);
+        if rule == "*" {
+            for r in RULES {
+                cfg.rules.insert(
+                    r.id.to_string(),
+                    RuleMode::from_severity(r.default_severity),
+                );
+            }
+        } else if let Some(prefix) = rule.strip_suffix("/*") {
+            let match_prefix = format!("{prefix}/");
+            for r in RULES {
+                if r.id.starts_with(&match_prefix) {
+                    cfg.rules.insert(
+                        r.id.to_string(),
+                        RuleMode::from_severity(r.default_severity),
+                    );
+                }
+            }
+        } else {
+            let default_mode = RULES
+                .iter()
+                .find(|r| r.id == rule)
+                .map(|r| RuleMode::from_severity(r.default_severity))
+                .unwrap_or(RuleMode::Warning);
+            cfg.rules.insert(rule.clone(), default_mode);
+        }
     }
 
     cfg.validate()?;
@@ -325,6 +344,12 @@ fn read_diff_input(cli: &Cli) -> Result<String> {
             .as_deref()
             .context("--base is required when using --head")?;
         let head = cli.head.as_deref().unwrap_or("HEAD");
+        if base.trim().is_empty() {
+            bail!("invalid --base revision: revision cannot be empty");
+        }
+        if head.trim().is_empty() {
+            bail!("invalid --head revision: revision cannot be empty");
+        }
         if base.starts_with('-') {
             bail!("invalid --base revision `{base}`: revisions cannot start with '-'");
         }
@@ -377,6 +402,10 @@ fn write_atomic(path: &Path, content: &str) -> Result<()> {
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
+    if !parent.exists() {
+        fs::create_dir_all(parent)
+            .with_context(|| format!("failed to create output directory `{}`", parent.display()))?;
+    }
     let pid = std::process::id();
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

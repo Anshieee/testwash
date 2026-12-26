@@ -167,7 +167,7 @@ fn should_skip_path(path: &str) -> bool {
     Language::from_path(path).is_none()
 }
 
-fn parse_hunk_header(line: &str) -> Option<(usize, usize)> {
+fn parse_hunk_header(line: &str) -> Option<(usize, usize, usize, usize)> {
     // Format: @@ -old_start[,old_count] +new_start[,new_count] @@ ...
     let rest = line.strip_prefix("@@ ")?;
     let end = rest.find(" @@")?;
@@ -176,23 +176,56 @@ fn parse_hunk_header(line: &str) -> Option<(usize, usize)> {
     let old_part = parts.next()?.strip_prefix('-')?;
     let new_part = parts.next()?.strip_prefix('+')?;
 
-    let old_start = old_part.split(',').next()?.parse::<usize>().ok()?;
-    let new_start = new_part.split(',').next()?.parse::<usize>().ok()?;
-    Some((old_start, new_start))
+    let mut old_it = old_part.split(',');
+    let old_start = old_it.next()?.parse::<usize>().ok()?;
+    let old_count = old_it
+        .next()
+        .map(|s| s.parse::<usize>().ok())
+        .unwrap_or(Some(1))?;
+
+    let mut new_it = new_part.split(',');
+    let new_start = new_it.next()?.parse::<usize>().ok()?;
+    let new_count = new_it
+        .next()
+        .map(|s| s.parse::<usize>().ok())
+        .unwrap_or(Some(1))?;
+
+    Some((old_start, old_count, new_start, new_count))
+}
+
+fn scan_quoted_token(s: &str) -> Option<(&str, &str)> {
+    if !s.starts_with('"') {
+        return None;
+    }
+    let bytes = s.as_bytes();
+    let mut i = 1usize;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' {
+            i += 2;
+            continue;
+        }
+        if bytes[i] == b'"' {
+            let quoted = &s[..=i];
+            let rest = &s[i + 1..];
+            return Some((quoted, rest));
+        }
+        i += 1;
+    }
+    None
 }
 
 fn parse_diff_git_header(line: &str) -> Option<(String, String)> {
     let rest = line.strip_prefix("diff --git ")?;
-    // Handle quoted paths: `"a/my dir/foo.rs" "b/my dir/foo.rs"`
-    if let Some(after_q1) = rest.strip_prefix('"') {
-        let end_q1 = after_q1.find("\" ")?;
-        let a = &after_q1[..end_q1];
-        let b_part = after_q1[end_q1 + 2..].trim();
-        let b = b_part
-            .strip_prefix('"')
-            .and_then(|s| s.strip_suffix('"'))
-            .unwrap_or(b_part);
-        return Some((strip_diff_prefix(a), strip_diff_prefix(b)));
+    // Handle quoted paths (honoring escaped quotes/backslashes): `"a/my dir/foo.rs" "b/my dir/foo.rs"`
+    if rest.starts_with('"') {
+        let (a_raw, after_a) = scan_quoted_token(rest)?;
+        let b_start = after_a.trim_start();
+        let b_raw = if b_start.starts_with('"') {
+            scan_quoted_token(b_start)?.0
+        } else {
+            b_start
+        };
+        return Some((strip_diff_prefix(a_raw), strip_diff_prefix(b_raw)));
     }
     // Handle unquoted paths with spaces (including paths containing literal ` b/`):
     // prefer a balanced `a/<p> b/<p>` split when present, otherwise use the last ` b/`.
@@ -223,6 +256,8 @@ pub fn parse_unified_diff(input: &str) -> Vec<FileDiff> {
     let mut current_hunk: Option<Hunk> = None;
     let mut old_line: usize = 0;
     let mut new_line: usize = 0;
+    let mut old_rem: usize = 0;
+    let mut new_rem: usize = 0;
 
     let flush_hunk = |file: &mut Option<FileDiff>, hunk: &mut Option<Hunk>| {
         if let (Some(f), Some(h)) = (file.as_mut(), hunk.take()) {
@@ -241,8 +276,12 @@ pub fn parse_unified_diff(input: &str) -> Vec<FileDiff> {
     for raw_line in input.lines() {
         let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
 
+        let in_active_hunk = current_hunk.is_some() && (old_rem > 0 || new_rem > 0);
+
         if let Some((old_p, new_p)) = parse_diff_git_header(line) {
             flush_file(&mut files, &mut current_file, &mut current_hunk);
+            old_rem = 0;
+            new_rem = 0;
             current_file = Some(FileDiff {
                 old_path: old_p,
                 new_path: new_p,
@@ -256,81 +295,85 @@ pub fn parse_unified_diff(input: &str) -> Vec<FileDiff> {
             continue;
         }
 
-        if let Some(from) = line.strip_prefix("rename from ") {
-            if let Some(f) = current_file.as_mut() {
-                let p = strip_diff_prefix(from);
-                f.old_path = p.clone();
-                f.renamed_from = Some(p);
+        if !in_active_hunk {
+            if let Some(from) = line.strip_prefix("rename from ") {
+                if let Some(f) = current_file.as_mut() {
+                    let p = strip_diff_prefix(from);
+                    f.old_path = p.clone();
+                    f.renamed_from = Some(p);
+                }
+                continue;
             }
-            continue;
+
+            if let Some(to) = line.strip_prefix("rename to ") {
+                if let Some(f) = current_file.as_mut() {
+                    f.new_path = strip_diff_prefix(to);
+                }
+                continue;
+            }
+
+            if let Some(path) = line.strip_prefix("--- ") {
+                // Standalone unified diff without `diff --git`
+                if current_file.is_none()
+                    || (current_file.as_ref().is_some_and(|f| !f.hunks.is_empty()))
+                {
+                    flush_file(&mut files, &mut current_file, &mut current_hunk);
+                    let old_p = strip_diff_prefix(path.split('\t').next().unwrap_or(path));
+                    current_file = Some(FileDiff {
+                        is_added: old_p == "/dev/null",
+                        old_path: old_p,
+                        new_path: String::new(),
+                        renamed_from: None,
+                        is_deleted: false,
+                        is_binary: false,
+                        hunks: Vec::new(),
+                        truncated_lines: Vec::new(),
+                    });
+                } else if let Some(f) = current_file.as_mut() {
+                    let old_p = strip_diff_prefix(path.split('\t').next().unwrap_or(path));
+                    f.is_added = old_p == "/dev/null";
+                    f.old_path = old_p;
+                }
+                continue;
+            }
+
+            if let Some(path) = line.strip_prefix("+++ ") {
+                if let Some(f) = current_file.as_mut() {
+                    let new_p = strip_diff_prefix(path.split('\t').next().unwrap_or(path));
+                    f.is_deleted = new_p == "/dev/null";
+                    f.new_path = new_p;
+                }
+                continue;
+            }
+
+            if line.starts_with("Binary files ") || line == "GIT binary patch" {
+                if let Some(f) = current_file.as_mut() {
+                    f.is_binary = true;
+                }
+                continue;
+            }
+
+            if line.starts_with("deleted file mode ") {
+                if let Some(f) = current_file.as_mut() {
+                    f.is_deleted = true;
+                }
+                continue;
+            }
+
+            if line.starts_with("new file mode ") {
+                if let Some(f) = current_file.as_mut() {
+                    f.is_added = true;
+                }
+                continue;
+            }
         }
 
-        if let Some(to) = line.strip_prefix("rename to ") {
-            if let Some(f) = current_file.as_mut() {
-                f.new_path = strip_diff_prefix(to);
-            }
-            continue;
-        }
-
-        if let Some(path) = line.strip_prefix("--- ") {
-            // Standalone unified diff without `diff --git`
-            if current_file.is_none()
-                || (current_file.as_ref().is_some_and(|f| !f.hunks.is_empty()))
-            {
-                flush_file(&mut files, &mut current_file, &mut current_hunk);
-                let old_p = strip_diff_prefix(path.split('\t').next().unwrap_or(path));
-                current_file = Some(FileDiff {
-                    is_added: old_p == "/dev/null",
-                    old_path: old_p,
-                    new_path: String::new(),
-                    renamed_from: None,
-                    is_deleted: false,
-                    is_binary: false,
-                    hunks: Vec::new(),
-                    truncated_lines: Vec::new(),
-                });
-            } else if let Some(f) = current_file.as_mut() {
-                let old_p = strip_diff_prefix(path.split('\t').next().unwrap_or(path));
-                f.is_added = old_p == "/dev/null";
-                f.old_path = old_p;
-            }
-            continue;
-        }
-
-        if let Some(path) = line.strip_prefix("+++ ") {
-            if let Some(f) = current_file.as_mut() {
-                let new_p = strip_diff_prefix(path.split('\t').next().unwrap_or(path));
-                f.is_deleted = new_p == "/dev/null";
-                f.new_path = new_p;
-            }
-            continue;
-        }
-
-        if line.starts_with("Binary files ") || line == "GIT binary patch" {
-            if let Some(f) = current_file.as_mut() {
-                f.is_binary = true;
-            }
-            continue;
-        }
-
-        if line.starts_with("deleted file mode ") {
-            if let Some(f) = current_file.as_mut() {
-                f.is_deleted = true;
-            }
-            continue;
-        }
-
-        if line.starts_with("new file mode ") {
-            if let Some(f) = current_file.as_mut() {
-                f.is_added = true;
-            }
-            continue;
-        }
-
-        if let Some((os, ns)) = parse_hunk_header(line) {
+        if let Some((os, oc, ns, nc)) = parse_hunk_header(line) {
             flush_hunk(&mut current_file, &mut current_hunk);
             old_line = os;
             new_line = ns;
+            old_rem = oc;
+            new_rem = nc;
             current_hunk = Some(Hunk {
                 old_start: os,
                 new_start: ns,
@@ -361,6 +404,7 @@ pub fn parse_unified_diff(input: &str) -> Vec<FileDiff> {
                     }
                 }
                 new_line += 1;
+                new_rem = new_rem.saturating_sub(1);
             } else if let Some(content) = line.strip_prefix('-') {
                 if !skip_body {
                     if content.len() <= MAX_LINE_BYTES {
@@ -375,6 +419,7 @@ pub fn parse_unified_diff(input: &str) -> Vec<FileDiff> {
                     }
                 }
                 old_line += 1;
+                old_rem = old_rem.saturating_sub(1);
             } else if let Some(content) = line.strip_prefix(' ') {
                 if !skip_body && content.len() <= MAX_LINE_BYTES {
                     hunk.lines.push(DiffLine {
@@ -386,6 +431,8 @@ pub fn parse_unified_diff(input: &str) -> Vec<FileDiff> {
                 }
                 old_line += 1;
                 new_line += 1;
+                old_rem = old_rem.saturating_sub(1);
+                new_rem = new_rem.saturating_sub(1);
             }
         }
     }

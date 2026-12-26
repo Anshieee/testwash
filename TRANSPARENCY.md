@@ -60,7 +60,7 @@ cargo run -- --print-default-config
 - **Unified diff parser (spaces in paths, generated/lockfile skips):** [`src/diff.rs`](src/diff.rs)
 - **Config, wildcards, globs, thresholds:** [`src/config.rs`](src/config.rs)
 - **Baseline / ratchet matching (deterministic, line-number independent):** [`src/baseline.rs`](src/baseline.rs)
-- **Rule catalog (24 rules across 4 languages + CI YAML + deep + rename detection):** [`src/rules.rs`](src/rules.rs)
+- **Rule catalog (26 rules across 4 languages + CI YAML + deep + diff hygiene):** [`src/rules.rs`](src/rules.rs)
 - **Language analyzers:** [`rust.rs`](src/analyzer/rust.rs), [`python.rs`](src/analyzer/python.rs), [`js.rs`](src/analyzer/js.rs), [`go.rs`](src/analyzer/go.rs), [`ci.rs`](src/analyzer/ci.rs)
 - **Output renderers (`text`, `json`, `sarif`, `html`, `markdown`, `hook`):** [`src/output.rs`](src/output.rs)
 - **Built-in offline demo diff:** [`src/demo.rs`](src/demo.rs)

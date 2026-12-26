@@ -4,5 +4,5 @@
   entry: testwash --staged
   language: system
   pass_filenames: false
-  types_or: [rust, python, javascript, ts, tsx, go, yaml]
+  always_run: true
   stages: [pre-commit]

@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.0] - 2026-12-26
+
+### Security
+
+- **Active hunk header-hijack fix (`src/diff.rs`):** tracks remaining hunk line counts (`old_rem`/`new_rem`) so removed `-- ` (`--- `) and added `++ ` (`+++ `) lines inside hunk bodies can never overwrite `new_path` or split/drop the rest of a file.
+- **Policy/truncation bypass fix (`src/lib.rs`):** inline `testwash:allow` comments can no longer suppress `diff/policy-modified` or `diff/line-truncated`.
+- **Quoted `diff --git` header decoding (`src/diff.rs`):** honors escaped quotes/backslashes and passes raw quoted slices to `strip_diff_prefix` so C-style escapes are decoded.
+- **Threshold gate fix (`src/config.rs`):** `Config::should_fail` continues enforcing `fail_on` for any severity that does not have an explicit `max_errors` / `max_warnings` threshold.
+- **Pre-commit hook coverage (`.pre-commit-hooks.yaml`):** switched to `always_run: true` so commits touching `testwash.toml`, baseline JSON, or renamed-to-non-code files are still checked.
+
+### Fixed
+
+- **`--enable-rule` wildcards (`src/main.rs`):** expands `"*"` and `"lang/*"` to each matching rule's own default severity instead of downgrading Error rules to Warning.
+- **CLI & I/O hardening (`src/main.rs`):** rejects empty `--base ""` / `--head ""`; `write_atomic` creates missing parent directories automatically.
+- **Rust analyzer (`src/analyzer/rust.rs`):** empty `#[ignore = ""]` remains `rust/added-ignore` (Error); catches `#[cfg_attr(..., ignore)]`, `#[cfg(all(false))]`, `#[cfg(any(false))]`, `#[cfg(all(any()))]`, and qualified macros (`std::assert_eq!`, `pretty_assertions::assert_eq!`).
+- **Python analyzer (`src/analyzer/python.rs`):** blocks `assert x == y or True` cancellation; catches `pytest.xfail(...)`, module-level `pytestmark = pytest.mark.skip(...)`, and literal `@pytest.mark.skipif(True, ...)` / `@unittest.skipUnless(False, ...)` as unconditional `python/added-skip` (Error).
+- **JS/TS analyzer (`src/analyzer/js.rs`):** includes `.not`/`.resolves`/`.rejects` polarity in `strong_added_keys` so negation flips cannot cancel; catches `test.fixme`, `describe.fixme`, `it.fails`/`failing`, `it.skipIf`/`runIf`, and template-literal ``it[`skip`]`` / ``test[`only`]``.
+- **Go analyzer (`src/analyzer/go.rs`):** avoids cancelling swapped `actual` on arbitrary literal `expected` values; adds `NotEqual`, `Contains`, `Len`, `Empty`, `NotEmpty`, `JSONEq`, `ErrorIs`, `ErrorAs`, `Panics`, `ElementsMatch`; catches parameter-renamed/suite skips (`tt.Skip`, `s.T().Skip`).
+- **CI analyzer (`src/analyzer/ci.rs`):** quote-aware `#` comment stripping so `echo "step #1" && pytest || true` is caught; handles spaces before `:`, `if: ${{ !true }}`, `if: 0`, `set +o errexit`, `; :`, `|| return 0`, and test no-op flags (`--passWithNoTests`, `--collect-only`, `--no-run`, `go test -run ^$`).
+
+### Changed
+
+- Synced `README.md`, `TRANSPARENCY.md`, `ROADMAP.md`, and `action.yml` to `v0.12.0` (exact 26-rule count, added `profile`/`baseline`/`write-baseline` inputs to `action.yml`, removed stale v0.1.0 JS alias limitation, added Codex `AGENTS.md` and Claude Code `--format hook` snippets).
+
 ## [0.11.0] - 2026-12-26
 
 ### Fixed

@@ -323,7 +323,14 @@ pub fn analyze_diff_with_config_and_baseline(
             }
             let mode = config.effective_rule_mode(&f.rule_id, f.severity);
             let severity = mode.to_severity()?;
-            if !inline_allows.is_empty() && inline_allows.contains(&(f.file.clone(), f.line)) {
+            let suppressible = !matches!(
+                f.rule_id.as_str(),
+                "diff/policy-modified" | "diff/line-truncated"
+            );
+            if suppressible
+                && !inline_allows.is_empty()
+                && inline_allows.contains(&(f.file.clone(), f.line))
+            {
                 suppressed += 1;
                 return None;
             }

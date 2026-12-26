@@ -14,9 +14,21 @@ inputs:
     required: false
     default: "HEAD"
   format:
-    description: "Output format: text, json, or sarif"
+    description: "Output format: text, json, sarif, html, markdown, or hook"
     required: false
     default: "text"
+  profile:
+    description: "Scan depth profile: fast, standard, or strict"
+    required: false
+    default: ""
+  baseline:
+    description: "Optional path to a baseline JSON file (only new findings are reported)"
+    required: false
+    default: ""
+  write-baseline:
+    description: "Optional path to write a deterministic baseline JSON file and exit 0"
+    required: false
+    default: ""
   fail-on:
     description: "Minimum severity that fails the check: warning, error, or never"
     required: false
@@ -58,7 +70,7 @@ inputs:
     required: false
     default: ""
   version:
-    description: "Optional release tag to download (e.g. v0.1.0). Defaults to latest release."
+    description: "Optional release tag to download (e.g. v0.12.0). Defaults to latest release."
     required: false
     default: "latest"
 
@@ -170,6 +182,9 @@ runs:
         INPUT_BASE: ${{ inputs.base }}
         INPUT_HEAD: ${{ inputs.head }}
         INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_PROFILE: ${{ inputs.profile }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
+        INPUT_WRITE_BASELINE: ${{ inputs.write-baseline }}
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
         INPUT_CONFIG: ${{ inputs.config }}
         INPUT_NO_CONFIG: ${{ inputs.no-config }}
@@ -199,6 +214,9 @@ runs:
         fi
 
         ARGS=(--base "$BASE" --head "$HEAD")
+        if [ -n "$INPUT_PROFILE" ]; then ARGS+=(--profile "$INPUT_PROFILE"); fi
+        if [ -n "$INPUT_BASELINE" ]; then ARGS+=(--baseline "$INPUT_BASELINE"); fi
+        if [ -n "$INPUT_WRITE_BASELINE" ]; then ARGS+=(--write-baseline "$INPUT_WRITE_BASELINE"); fi
         if [ -n "$INPUT_FAIL_ON" ]; then ARGS+=(--fail-on "$INPUT_FAIL_ON"); fi
         if [ -n "$INPUT_CONFIG" ]; then ARGS+=(--config "$INPUT_CONFIG"); fi
         if [ "$INPUT_NO_CONFIG" = "true" ]; then ARGS+=(--no-config); fi

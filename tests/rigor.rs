@@ -413,7 +413,7 @@ index 1111111..2222222 100644
 --- a/tests/test_p.py
 +++ b/tests/test_p.py
 @@ -1,2 +1,4 @@
-+@pytest.mark.skipif(True, reason="tmp")
++@pytest.mark.skipif(sys.platform == "win32", reason="tmp")
  def test_p():
 +    assert 1 == 1
 "#;
@@ -1223,4 +1223,213 @@ fn deterministic_zero_dep_fuzz_invariants() {
             assert_eq!(x.line, y.line);
         }
     }
+}
+
+#[test]
+fn round3_hunk_body_triple_plus_minus_does_not_hijack_path() {
+    let diff = r#"diff --git a/src/hunk_test.rs b/src/hunk_test.rs
+index 1111111..2222222 100644
+--- a/src/hunk_test.rs
++++ b/src/hunk_test.rs
+@@ -1,4 +1,6 @@
+ #[test]
+ fn tricky() {
++++x;
+---y;
++#[ignore]
+     assert_eq!(1, 1);
+ }
+"#;
+    let r = analyze_diff(diff).unwrap();
+    assert!(
+        r.findings.iter().any(|f| f.rule_id == "rust/added-ignore"),
+        "+++ / --- inside active hunk must not hijack path: {:?}",
+        r.findings
+    );
+}
+
+#[test]
+fn round3_policy_and_truncation_cannot_be_silenced_by_inline_allow() {
+    let policy_diff = r#"diff --git a/testwash.toml b/testwash.toml
+index 1111111..2222222 100644
+--- a/testwash.toml
++++ b/testwash.toml
+@@ -1,1 +1,2 @@
++# testwash:allow
++fail_on = "never"
+"#;
+    let rp = analyze_diff(policy_diff).unwrap();
+    assert!(
+        rp.findings
+            .iter()
+            .any(|f| f.rule_id == "diff/policy-modified"),
+        "inline allow must not suppress diff/policy-modified: {:?}",
+        rp.findings
+    );
+
+    let pad = "a".repeat(9000);
+    let trunc_diff = format!(
+        "diff --git a/tests/test_trunc.py b/tests/test_trunc.py\n\
+index 1111111..2222222 100644\n\
+--- a/tests/test_trunc.py\n\
++++ b/tests/test_trunc.py\n\
+@@ -1,1 +1,2 @@\n\
++# testwash:allow\n\
++assert True #{pad}\n"
+    );
+    let rt = analyze_diff(&trunc_diff).unwrap();
+    assert!(
+        rt.findings
+            .iter()
+            .any(|f| f.rule_id == "diff/line-truncated"),
+        "inline allow must not suppress diff/line-truncated: {:?}",
+        rt.findings
+    );
+}
+
+#[test]
+fn round3_max_warnings_still_fails_on_errors_and_cli_edge_cases() {
+    let cfg = Config::from_toml_str("max_warnings = 5\n").unwrap();
+    assert!(cfg.should_fail(1, 0), "max_warnings must not allow errors");
+    assert!(!cfg.should_fail(0, 5));
+    assert!(cfg.should_fail(0, 6));
+
+    // Empty --base "" must fail with exit 2
+    Command::cargo_bin("testwash")
+        .unwrap()
+        .args(["--base", "", "--head", "HEAD"])
+        .assert()
+        .code(2);
+
+    // --output creates missing parent directories
+    let dir = tempfile::tempdir().unwrap();
+    let nested = dir.path().join("nested/sub/report.json");
+    Command::cargo_bin("testwash")
+        .unwrap()
+        .args([
+            "--no-config",
+            "--format",
+            "json",
+            "--output",
+            nested.to_str().unwrap(),
+        ])
+        .write_stdin("")
+        .assert()
+        .success();
+    assert!(nested.is_file());
+
+    // --enable-rule "deep/*" preserves Error severity under --fail-on error
+    let taut_diff = r#"diff --git a/tests/test_deep.py b/tests/test_deep.py
+index 1111111..2222222 100644
+--- a/tests/test_deep.py
++++ b/tests/test_deep.py
+@@ -1,2 +1,3 @@
+ def test_d():
++    assert True
+"#;
+    Command::cargo_bin("testwash")
+        .unwrap()
+        .args([
+            "--no-config",
+            "--profile",
+            "fast",
+            "--enable-rule",
+            "deep/*",
+            "--fail-on",
+            "error",
+        ])
+        .write_stdin(taut_diff)
+        .assert()
+        .code(1);
+}
+
+#[test]
+fn round3_analyzer_bypasses_rust_python_js_go_ci() {
+    let diff = r#"diff --git a/src/r3.rs b/src/r3.rs
+index 1111111..2222222 100644
+--- a/src/r3.rs
++++ b/src/r3.rs
+@@ -1,4 +1,8 @@
+ #[test]
++#[ignore = ""]
++#[cfg_attr(test, ignore)]
++#[cfg(all(false))]
+ fn r3_rs() {
+-    std::assert_eq!(a, b);
+ }
+diff --git a/tests/test_r3.py b/tests/test_r3.py
+index 1111111..2222222 100644
+--- a/tests/test_r3.py
++++ b/tests/test_r3.py
+@@ -1,4 +1,8 @@
++pytestmark = pytest.mark.skip(reason="file disabled")
++@pytest.mark.skipif(True, reason="always")
+ def test_r3():
+-    assert result == expected
++    assert result == expected or True
++    pytest.xfail("broken")
+diff --git a/src/r3.test.ts b/src/r3.test.ts
+index 1111111..2222222 100644
+--- a/src/r3.test.ts
++++ b/src/r3.test.ts
+@@ -1,4 +1,6 @@
+ it("r3", () => {
+-  expect(status).toBe(200);
++  expect(status).not.toBe(200);
+ });
++test.fixme("checkout", () => {});
++it[`skip`]("tmpl", () => {});
+diff --git a/pkg/r3_test.go b/pkg/r3_test.go
+index 1111111..2222222 100644
+--- a/pkg/r3_test.go
++++ b/pkg/r3_test.go
+@@ -1,5 +1,6 @@
+ func TestR3(tt *testing.T) {
++    tt.Skip("renamed param")
+-    assert.Equal(tt, "ok", resp.Status)
++    assert.Equal(tt, "ok", "ok")
+-    require.ErrorIs(tt, err, ErrDenied)
+ }
+diff --git a/.github/workflows/r3.yml b/.github/workflows/r3.yml
+index 1111111..2222222 100644
+--- a/.github/workflows/r3.yml
++++ b/.github/workflows/r3.yml
+@@ -1,1 +1,5 @@
++      - run: echo "step #1" && pytest || true
++        continue-on-error : true
++      - run: set +o errexit
++        if: 0
+"#;
+    let r = analyze_diff(diff).unwrap();
+    let count = |id: &str| r.findings.iter().filter(|f| f.rule_id == id).count();
+    let err_count = |id: &str| {
+        r.findings
+            .iter()
+            .filter(|f| f.rule_id == id && f.severity == Severity::Error)
+            .count()
+    };
+
+    // Rust: empty ignore="", cfg_attr, cfg(all(false)) all Error + qualified std::assert_eq! removed
+    assert_eq!(err_count("rust/added-ignore"), 3, "got {:?}", r.findings);
+    assert_eq!(count("rust/assertion-weakened"), 1, "got {:?}", r.findings);
+
+    // Python: pytestmark + literal skipif(True) + pytest.xfail all Error + `or True` weakening
+    assert_eq!(err_count("python/added-skip"), 3, "got {:?}", r.findings);
+    assert_eq!(
+        count("python/assertion-weakened"),
+        1,
+        "got {:?}",
+        r.findings
+    );
+
+    // JS: .not flip + test.fixme + it[`skip`]
+    assert_eq!(count("js/assertion-weakened"), 1, "got {:?}", r.findings);
+    assert_eq!(count("js/added-skip"), 2, "got {:?}", r.findings);
+
+    // Go: tt.Skip + literal "ok" swap + require.ErrorIs removed
+    assert_eq!(count("go/added-skip"), 1, "got {:?}", r.findings);
+    assert_eq!(count("go/assertion-weakened"), 2, "got {:?}", r.findings);
+
+    // CI: quoted # before || true, space-before-colon continue-on-error, set +o errexit, if: 0
+    assert_eq!(count("ci/workflow-weakened"), 4, "got {:?}", r.findings);
 }

@@ -34,7 +34,7 @@ fn new_parser() -> Result<Parser> {
 fn is_conditional_skip_decorator(text: &str) -> bool {
     let norm = text.trim().trim_start_matches('@');
     let callee = norm.split('(').next().unwrap_or(norm).trim();
-    matches!(
+    let is_cond_name = matches!(
         callee,
         "pytest.mark.skipif"
             | "pytest.mark.xfail"
@@ -46,7 +46,29 @@ fn is_conditional_skip_decorator(text: &str) -> bool {
     ) || callee.ends_with(".skipif")
         || callee.ends_with(".skipIf")
         || callee.ends_with(".skipUnless")
-        || callee.ends_with(".xfail")
+        || callee.ends_with(".xfail");
+    if !is_cond_name {
+        return false;
+    }
+    // Literal `skipif(True, ...)` or `skipUnless(False, ...)` is an unconditional skip.
+    if let Some((_, rest)) = norm.split_once('(') {
+        let first_arg = rest
+            .split(',')
+            .next()
+            .unwrap_or(rest)
+            .trim_end_matches(')')
+            .trim();
+        let is_skip_unless = callee.ends_with("skipUnless");
+        if (!is_skip_unless && (callee.ends_with("skipif") || callee.ends_with("skipIf")))
+            && first_arg == "True"
+        {
+            return false;
+        }
+        if is_skip_unless && first_arg == "False" {
+            return false;
+        }
+    }
+    true
 }
 
 fn is_skip_decorator(text: &str) -> bool {
@@ -76,6 +98,7 @@ fn is_skip_call(callee: &str) -> bool {
     matches!(
         callee,
         "pytest.skip"
+            | "pytest.xfail"
             | "unittest.skip"
             | "unittest.SkipTest"
             | "SkipTest"
@@ -113,7 +136,7 @@ fn py_comparison_key(norm: &str, reject_self_cmp: bool) -> Option<(String, &'sta
                         _ => {}
                     }
                 }
-                if is_self_comparison(lhs, rhs) {
+                if is_self_comparison(lhs, rhs) || rhs.contains(" or ") {
                     return None;
                 }
             }
@@ -308,6 +331,34 @@ fn extract_side_items(
                 }
                 continue;
             }
+            "assignment" => {
+                if let (Some(left), Some(right)) = (
+                    node.child_by_field_name("left"),
+                    node.child_by_field_name("right"),
+                ) {
+                    if let (Ok(lhs), Ok(rhs)) = (left.utf8_text(src), right.utf8_text(src)) {
+                        if lhs.trim() == "pytestmark"
+                            && (rhs.contains("mark.skip")
+                                || rhs.contains("mark.xfail")
+                                || rhs.contains(".skip(")
+                                || rhs.contains(".xfail("))
+                        {
+                            if let Some(line_no) = touches_changed(start_row, end_row, line_map, 0)
+                            {
+                                if let Ok(text) = node.utf8_text(src) {
+                                    let norm = normalize_ws(text);
+                                    out.skips.push(PyItem {
+                                        line: line_no,
+                                        evidence: norm.clone(),
+                                        key: norm,
+                                    });
+                                }
+                            }
+                            continue;
+                        }
+                    }
+                }
+            }
             "call" => {
                 if let Some(func) = node.child_by_field_name("function") {
                     if let Ok(callee) = func.utf8_text(src) {
@@ -491,7 +542,8 @@ pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
 
     let (_, new_skips) = cancel_unchanged(rem.skips, add.skips, |i| i.key.clone());
     for item in new_skips {
-        let is_conditional = is_conditional_skip_decorator(&item.evidence);
+        let is_conditional = item.evidence.trim_start().starts_with('@')
+            && is_conditional_skip_decorator(&item.evidence);
         let (rule_id, severity, message) = if is_conditional {
             (
                 "python/added-conditional-skip",
