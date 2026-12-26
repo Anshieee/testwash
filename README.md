@@ -125,7 +125,7 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
   with:
     fetch-depth: 0
 
-- uses: Echolonius/testwash@v0.2.0
+- uses: Echolonius/testwash@v0.3.0
   with:
     format: sarif
     sarif-file: testwash.sarif
@@ -195,6 +195,7 @@ testwash --no-config --base origin/main
 - **Discoverable:** run `testwash --list-rules` or `testwash --print-default-config`.
 - **Machine-readable:** `--format json` and `--format sarif` (v2.1.0), plus atomic `--output <path>`.
 - **Zero lock-in:** remove the binary (and optional `testwash.toml`) to uninstall completely.
+- **Self-verifiable:** read [`TRANSPARENCY.md`](TRANSPARENCY.md) for a 60-second audit map linking every claim directly to source.
 
 ## License
 

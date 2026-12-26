@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-26
+
+### Added
+
+- **Go language support** (`tree-sitter-go`): `go/deleted-test`, `go/added-skip`, and `go/assertion-weakened` (with same-subject `assert.Equal` / `require.Equal` expected-value update support, `[languages] go = true`, and `"go/*"` wildcard).
+- **16-bit monochrome HTML report** (`--format html`): crisp retro monospace typography, smooth black/grey/white gradient, high-contrast badges, strict CSP (`default-src 'none'`), and refreshed [`docs/report-preview.png`](docs/report-preview.png).
+- **`TRANSPARENCY.md`:** living self-verification guide mapping every guarantee directly to source files for humans and AI agents.
+- **"For AI Coding Agents"** section in `README.md`.
+
 ## [0.2.0] - 2026-12-26
 
 ### Added
