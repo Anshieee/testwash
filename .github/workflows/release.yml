@@ -92,7 +92,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
         run: |
           gh release create "$TAG" artifacts/* \
+            --repo "$REPO" \
             --title "testwash $TAG" \
             --generate-notes
