@@ -158,6 +158,14 @@ pub fn normalize_ws(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// Return true when two assertion operands are trivially identical (e.g. `x` and `x`)
+/// after stripping whitespace, so self-comparisons cannot cancel removed assertions.
+pub fn is_self_comparison(lhs: &str, rhs: &str) -> bool {
+    let a: String = lhs.chars().filter(|c| !c.is_whitespace()).collect();
+    let b: String = rhs.chars().filter(|c| !c.is_whitespace()).collect();
+    !a.is_empty() && a == b
+}
+
 /// Build one side of a hunk (`Context` + `Removed` for old side, `Context` + `Added` for new side).
 /// Returns `(snippet, line_map)` where `line_map[row] = (1-based line number, is_changed)`.
 pub fn build_hunk_side(

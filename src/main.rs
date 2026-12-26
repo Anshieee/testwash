@@ -163,6 +163,10 @@ struct Cli {
     /// Run an offline built-in demo diff (Rust, Python, TS + one clean fix)
     #[arg(long)]
     demo: bool,
+
+    /// Print a single stderr summary line with scan statistics
+    #[arg(long)]
+    stats: bool,
 }
 
 fn load_and_merge_config(cli: &Cli) -> Result<Config> {
@@ -443,11 +447,24 @@ fn run() -> Result<u8> {
         read_diff_input(&cli)?
     };
 
+    let started = cli.stats.then(std::time::Instant::now);
+
     if let Some(write_path) = cli.write_baseline.as_deref() {
         let report = analyze_diff_with_config_and_baseline(&diff_text, &cfg, None)?;
         let baseline = Baseline::from_findings(&report.findings);
         let json = baseline.to_json_pretty()?;
         write_atomic(write_path, &json)?;
+        if let Some(t0) = started {
+            let ms = t0.elapsed().as_millis();
+            eprintln!(
+                "testwash: stats files={} duration_ms={} findings={} suppressed={} baselined={}",
+                report.summary.files_scanned,
+                ms,
+                report.summary.total,
+                report.summary.suppressed,
+                report.summary.baselined
+            );
+        }
         println!(
             "testwash: wrote {} baseline entr{} to {}",
             baseline.entries.len(),
@@ -471,6 +488,17 @@ fn run() -> Result<u8> {
     };
 
     let report = analyze_diff_with_config_and_baseline(&diff_text, &cfg, baseline.as_ref())?;
+    if let Some(t0) = started {
+        let ms = t0.elapsed().as_millis();
+        eprintln!(
+            "testwash: stats files={} duration_ms={} findings={} suppressed={} baselined={}",
+            report.summary.files_scanned,
+            ms,
+            report.summary.total,
+            report.summary.suppressed,
+            report.summary.baselined
+        );
+    }
     let failed = cfg.should_fail(report.summary.errors, report.summary.warnings);
     let rendered = if matches!(cli.format, FormatArg::Hook) {
         render_hook(&report, failed)?

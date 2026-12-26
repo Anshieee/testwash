@@ -4,8 +4,8 @@ use anyhow::{Context, Result};
 use tree_sitter::{Node, Parser};
 
 use crate::analyzer::{
-    build_hunk_side, cancel_unchanged, file_contains_any, is_test_path, normalize_ws,
-    touches_changed, FileAnalysis,
+    build_hunk_side, cancel_unchanged, file_contains_any, is_self_comparison, is_test_path,
+    normalize_ws, touches_changed, FileAnalysis,
 };
 use crate::diff::{FileDiff, LineKind};
 use crate::model::{Finding, Language, Severity};
@@ -296,6 +296,27 @@ fn js_expect_subject(norm: &str) -> Option<&str> {
     None
 }
 
+/// Extract the normalized argument inside `expect(...).<matcher>(<arg>)`.
+fn js_expect_matcher_arg<'a>(norm: &'a str, matcher: &str) -> Option<&'a str> {
+    let needle = format!(".{matcher}(");
+    let idx = norm.find(&needle)?;
+    let rest = &norm[idx + needle.len()..];
+    let mut depth = 1usize;
+    for (i, ch) in rest.char_indices() {
+        match ch {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(rest[..i].trim());
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 pub fn analyze(file: &FileDiff, lang: Language) -> Result<FileAnalysis> {
     let mut parser = new_parser(lang)?;
     let path = file.path().to_string();
@@ -324,7 +345,14 @@ pub fn analyze(file: &FileDiff, lang: Language) -> Result<FileAnalysis> {
         .iter()
         .filter(|e| e.is_strong)
         .filter_map(|e| {
-            js_expect_subject(&e.norm).map(|subj| (e.matcher.clone(), subj.to_string()))
+            let subj = js_expect_subject(&e.norm)?;
+            if let Some(arg) = js_expect_matcher_arg(&e.norm, &e.matcher) {
+                let arg_compact: String = arg.chars().filter(|c| !c.is_whitespace()).collect();
+                if is_self_comparison(subj, arg) || arg_compact.contains("expect.anything()") {
+                    return None;
+                }
+            }
+            Some((e.matcher.clone(), subj.to_string()))
         })
         .collect();
     let out_added_asserts: Vec<String> = add_left
@@ -379,6 +407,10 @@ pub fn analyze(file: &FileDiff, lang: Language) -> Result<FileAnalysis> {
 
     let skipped_args: HashSet<&str> = new_skips
         .iter()
+        .filter(|s| {
+            let callee = s.key.split('(').next().unwrap_or("");
+            !callee.ends_with(".todo")
+        })
         .filter_map(|s| s.key.split_once('(').map(|(_, rest)| rest))
         .collect();
 

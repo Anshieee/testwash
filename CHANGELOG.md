@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.0] - 2026-12-26
+
+### Fixed
+
+- **Self-comparison & wildcard cancellation blocked (`R2-1`):** `assert_eq!(x, x)`, `assert x == x`, `expect(x).toBe(x)`, `expect(x).toEqual(expect.anything())`, and `assert.Equal(t, x, x)` can no longer cancel a removed assertion during same-subject matching across Rust, Python, JS/TS, and Go. Legitimate expected-value updates (e.g., `add(2, 2), 5` → `4`) remain clean.
+- **JS `.todo` deduplication (`R2-2`):** only hard skips/focuses (`.skip`, `.only`, `xtest`, `xit`, `xdescribe`) deduplicate `js/deleted-test`; replacing a real test with `.todo` now reports both `js/deleted-test` and `js/added-todo`.
+- **Rust production assertion gating (`R2-3`):** `out_removed_asserts` is now gated by `in_test_scope`, so deleting `assert_eq!` / `debug_assert_eq!` in pure production Rust code no longer triggers a false `rust/assertion-weakened` error.
+- **Python tolerance parsing (`R2-4`):** handles spaces around `=` (e.g., `pytest.approx(3.14, rel = 1e-6)`) and also detects loosened `rel_tol`, `abs_tol`, `rtol`, and `atol` in `isclose`/`allclose` calls.
+- **Go cleanup (`R2-6`):** removed dead `_unused_node_ref` helper and unused `Node` import from `src/analyzer/go.rs`.
+
+### Added
+
+- **`--stats` CLI flag (`V1`):** prints a single stderr summary line (`files`, `duration_ms`, `findings`, `suppressed`, `baselined`) with zero overhead when disabled.
+- **Deterministic fuzz/invariant tests (`V2`):** added zero-dependency fuzz/invariant tests in `tests/rigor.rs` verifying zero panics and determinism across mutated diffs, `glob_match`, and `Baseline::filter_findings`.
+- **Expanded CI smoke tests (`V3`):** `.github/workflows/ci.yml` now also smoke-tests `--format hook` and `--write-baseline`.
+
 ## [0.10.0] - 2026-12-26
 
 ### Security

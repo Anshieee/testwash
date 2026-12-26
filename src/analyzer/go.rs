@@ -1,8 +1,9 @@
 use anyhow::{Context, Result};
-use tree_sitter::{Node, Parser};
+use tree_sitter::Parser;
 
 use crate::analyzer::{
-    build_hunk_side, cancel_unchanged, is_test_path, normalize_ws, touches_changed, FileAnalysis,
+    build_hunk_side, cancel_unchanged, is_self_comparison, is_test_path, normalize_ws,
+    touches_changed, FileAnalysis,
 };
 use crate::diff::{FileDiff, LineKind};
 use crate::model::{Finding, Language, Severity};
@@ -204,7 +205,8 @@ fn go_assert_expected_actual(node_norm: &str) -> Option<(&str, &str)> {
         return None;
     }
     let expected = rest[commas[0] + 1..commas[1]].trim();
-    let actual = rest[commas[1] + 1..].trim();
+    let actual_end = commas.get(2).copied().unwrap_or(rest.len());
+    let actual = rest[commas[1] + 1..actual_end].trim();
     Some((expected, actual))
 }
 
@@ -214,9 +216,6 @@ fn is_trivial_literal(s: &str) -> bool {
         "0" | "1" | "true" | "false" | "nil" | "\"\"" | "''"
     )
 }
-
-#[allow(dead_code)]
-fn _unused_node_ref(_: Node<'_>) {}
 
 pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
     let mut parser = new_parser()?;
@@ -290,8 +289,11 @@ pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
         .iter()
         .filter_map(|a| {
             if a.callee.ends_with(".Equal") || a.callee.ends_with(".EqualValues") {
-                go_assert_expected_actual(&a.norm)
-                    .map(|(exp, act)| (a.callee.clone(), exp.to_string(), act.to_string()))
+                let (exp, act) = go_assert_expected_actual(&a.norm)?;
+                if is_self_comparison(exp, act) {
+                    return None;
+                }
+                Some((a.callee.clone(), exp.to_string(), act.to_string()))
             } else {
                 None
             }

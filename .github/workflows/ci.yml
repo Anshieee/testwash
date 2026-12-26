@@ -28,11 +28,17 @@ jobs:
       - name: Tests
         run: cargo test --all-targets
 
-      - name: Smoke test (SARIF)
+      - name: Smoke test (SARIF, hook, write-baseline)
         run: |
           if git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
             cargo run -- --base HEAD~1 --head HEAD --format sarif > testwash.sarif || [ $? -eq 1 ]
+            cargo run -- --base HEAD~1 --head HEAD --format hook > testwash.hook.json || [ $? -eq 1 ]
+            cargo run -- --base HEAD~1 --head HEAD --write-baseline testwash.baseline.json
           else
             printf '' | cargo run -- --format sarif > testwash.sarif
+            printf '' | cargo run -- --format hook > testwash.hook.json
+            printf '' | cargo run -- --write-baseline testwash.baseline.json
           fi
           python3 -c 'import json; d = json.load(open("testwash.sarif")); assert d["version"] == "2.1.0"'
+          python3 -c 'import json; txt = open("testwash.hook.json").read().strip(); assert len(txt.splitlines()) == 1; d = json.loads(txt); assert d["decision"] in ("allow", "block")'
+          python3 -c 'import json; d = json.load(open("testwash.baseline.json")); assert d["version"] == 1 and isinstance(d["entries"], list)'

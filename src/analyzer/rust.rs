@@ -2,8 +2,8 @@ use anyhow::{Context, Result};
 use tree_sitter::{Node, Parser};
 
 use crate::analyzer::{
-    build_hunk_side, cancel_unchanged, file_contains_any, is_test_path, normalize_ws,
-    touches_changed, FileAnalysis,
+    build_hunk_side, cancel_unchanged, file_contains_any, is_self_comparison, is_test_path,
+    normalize_ws, touches_changed, FileAnalysis,
 };
 use crate::diff::{FileDiff, LineKind};
 use crate::model::{Finding, Language, Severity};
@@ -192,20 +192,27 @@ fn extract_asserts_from_side(
     out
 }
 
-/// Extract the normalized first argument of `assert_eq!(lhs, rhs)` / `assert_ne!(lhs, rhs)`.
-fn rust_assert_lhs(norm: &str) -> Option<&str> {
+/// Extract the normalized `(lhs, rhs)` arguments of `assert_eq!(lhs, rhs)` / `assert_ne!(lhs, rhs)`.
+fn rust_assert_parts(norm: &str) -> Option<(&str, &str)> {
     let (_, rest) = norm.split_once('(')?;
     let rest = rest.strip_suffix(')').or_else(|| rest.strip_suffix(");"))?;
     let mut depth = 0usize;
+    let mut first_comma = None;
     for (idx, ch) in rest.char_indices() {
         match ch {
             '(' | '[' | '{' => depth += 1,
             ')' | ']' | '}' => depth = depth.saturating_sub(1),
-            ',' if depth == 0 => return Some(rest[..idx].trim()),
+            ',' if depth == 0 => {
+                if let Some(c1) = first_comma {
+                    return Some((rest[..c1].trim(), rest[c1 + 1..idx].trim()));
+                }
+                first_comma = Some(idx);
+            }
             _ => {}
         }
     }
-    None
+    let c1 = first_comma?;
+    Some((rest[..c1].trim(), rest[c1 + 1..].trim()))
 }
 
 pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
@@ -258,7 +265,13 @@ pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
     let mut strong_added_keys: Vec<(String, String)> = add_left
         .iter()
         .filter(|a| a.is_strong)
-        .filter_map(|a| rust_assert_lhs(&a.norm).map(|lhs| (a.macro_name.clone(), lhs.to_string())))
+        .filter_map(|a| {
+            let (lhs, rhs) = rust_assert_parts(&a.norm)?;
+            if is_self_comparison(lhs, rhs) {
+                return None;
+            }
+            Some((a.macro_name.clone(), lhs.to_string()))
+        })
         .collect();
     let out_added_asserts: Vec<String> = add_left
         .iter()
@@ -274,7 +287,7 @@ pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
         }
         // Updating an expected value (`assert_eq!(add(2, 2), 5)` -> `assert_eq!(add(2, 2), 4)`)
         // keeps the same strong macro and subject, so it is not a weakening or deletion.
-        if let Some(lhs) = rust_assert_lhs(&rem.norm) {
+        if let Some((lhs, _)) = rust_assert_parts(&rem.norm) {
             let key = (rem.macro_name.clone(), lhs.to_string());
             if let Some(pos) = strong_added_keys.iter().position(|k| k == &key) {
                 strong_added_keys.swap_remove(pos);
@@ -291,7 +304,7 @@ pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
                 message: format!("{} weakened to {}", rem.macro_name, weak.macro_name),
                 evidence: format!("- {}  + {}", rem.evidence, weak.evidence),
             });
-        } else {
+        } else if in_test_scope {
             out_removed_asserts.push((
                 rem.norm.clone(),
                 Finding {

@@ -959,3 +959,268 @@ index 1111111..2222222 100644
     assert!(ids.contains(&"python/added-skip"), "got {ids:?}");
     assert!(ids.contains(&"js/added-skip"), "got {ids:?}");
 }
+
+#[test]
+fn round2_self_comparison_and_anything_cannot_cancel_removed_assertions() {
+    let diff = r#"diff --git a/src/r2.rs b/src/r2.rs
+index 1111111..2222222 100644
+--- a/src/r2.rs
++++ b/src/r2.rs
+@@ -1,5 +1,5 @@
+ #[test]
+ fn checks_self_cmp() {
+-    assert_eq!(x, 5);
++    assert_eq!(x, x);
+ }
+diff --git a/tests/test_r2.py b/tests/test_r2.py
+index 1111111..2222222 100644
+--- a/tests/test_r2.py
++++ b/tests/test_r2.py
+@@ -1,4 +1,4 @@
+ def test_self_cmp():
+-    assert x == 5
++    assert x == x
+diff --git a/src/r2.test.ts b/src/r2.test.ts
+index 1111111..2222222 100644
+--- a/src/r2.test.ts
++++ b/src/r2.test.ts
+@@ -1,6 +1,6 @@
+ it("self cmp", () => {
+-  expect(x).toBe(5);
++  expect(x).toBe(x);
+-  expect(payload).toEqual({ ok: true });
++  expect(payload).toEqual(expect.anything());
+ });
+diff --git a/pkg/r2_test.go b/pkg/r2_test.go
+index 1111111..2222222 100644
+--- a/pkg/r2_test.go
++++ b/pkg/r2_test.go
+@@ -1,4 +1,4 @@
+ func TestSelfCmp(t *testing.T) {
+-    assert.Equal(t, 5, x)
++    assert.Equal(t, x, x)
+ }
+"#;
+    let r = analyze_diff(diff).unwrap();
+    let count = |id: &str| r.findings.iter().filter(|f| f.rule_id == id).count();
+    assert_eq!(count("rust/assertion-weakened"), 1, "got {:?}", r.findings);
+    assert_eq!(
+        count("python/assertion-weakened"),
+        1,
+        "got {:?}",
+        r.findings
+    );
+    assert_eq!(count("js/assertion-weakened"), 2, "got {:?}", r.findings);
+    assert_eq!(count("go/assertion-weakened"), 1, "got {:?}", r.findings);
+}
+
+#[test]
+fn round2_js_todo_does_not_deduplicate_deleted_test_but_skip_does() {
+    let diff = r#"diff --git a/src/todo.test.ts b/src/todo.test.ts
+index 1111111..2222222 100644
+--- a/src/todo.test.ts
++++ b/src/todo.test.ts
+@@ -1,6 +1,4 @@
+-it("real test replaced by todo", () => {
+-  expect(1).toBe(1);
+-});
++it.todo("real test replaced by todo");
+-it("real test skipped", () => {
+-  expect(2).toBe(2);
+-});
++it.skip("real test skipped", () => {});
+"#;
+    let r = analyze_diff(diff).unwrap();
+    let ids: Vec<&str> = r.findings.iter().map(|f| f.rule_id.as_str()).collect();
+    assert_eq!(
+        ids.iter().filter(|id| **id == "js/deleted-test").count(),
+        1,
+        "todo must NOT dedup js/deleted-test, skip must: {ids:?}"
+    );
+    assert!(ids.contains(&"js/added-todo"), "got {ids:?}");
+    assert!(ids.contains(&"js/added-skip"), "got {ids:?}");
+}
+
+#[test]
+fn round2_rust_prod_assert_removal_is_clean() {
+    let diff = r#"diff --git a/src/engine.rs b/src/engine.rs
+index 1111111..2222222 100644
+--- a/src/engine.rs
++++ b/src/engine.rs
+@@ -10,4 +10,2 @@
+ pub fn step(a: usize, b: usize) -> usize {
+-    assert_eq!(a, b);
+-    debug_assert_eq!(a + 0, b);
+     a + b
+ }
+"#;
+    let r = analyze_diff(diff).unwrap();
+    assert_eq!(
+        r.summary.total, 0,
+        "prod Rust assert removals should not fire false errors: {:?}",
+        r.findings
+    );
+}
+
+#[test]
+fn round2_python_tolerance_spaces_and_isclose_keywords() {
+    let diff = r#"diff --git a/tests/test_tol.py b/tests/test_tol.py
+index 1111111..2222222 100644
+--- a/tests/test_tol.py
++++ b/tests/test_tol.py
+@@ -1,10 +1,10 @@
+ def test_tol():
+-    assert a == pytest.approx(3.14, rel = 1e-6)
++    assert a == pytest.approx(3.14, rel = 1e-2)
+-    assert math.isclose(a, b, rel_tol = 1e-6)
++    assert math.isclose(a, b, rel_tol = 1e-2)
+-    assert math.isclose(a, b, abs_tol=1e-9)
++    assert math.isclose(a, b, abs_tol=1e-3)
+-    assert np.isclose(a, b, rtol = 1e-5, atol = 1e-8)
++    assert np.isclose(a, b, rtol = 1e-2, atol = 1e-3)
+"#;
+    let r = analyze_diff(diff).unwrap();
+    let count = r
+        .findings
+        .iter()
+        .filter(|f| f.rule_id == "python/tolerance-loosened")
+        .count();
+    assert_eq!(
+        count, 5,
+        "expected rel, rel_tol, abs_tol, rtol, atol loosened: {:?}",
+        r.findings
+    );
+}
+
+#[test]
+fn cli_stats_flag_emits_single_stderr_summary_line() {
+    let out = Command::cargo_bin("testwash")
+        .unwrap()
+        .args(["--demo", "--stats", "--format", "json"])
+        .assert()
+        .code(1)
+        .get_output()
+        .clone();
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    let lines: Vec<&str> = stderr.lines().collect();
+    assert_eq!(lines.len(), 1, "expected 1 stderr line, got: {stderr:?}");
+    let line = lines[0];
+    for key in [
+        "files=",
+        "duration_ms=",
+        "findings=",
+        "suppressed=",
+        "baselined=",
+    ] {
+        assert!(line.contains(key), "missing `{key}` in `{line}`");
+    }
+}
+
+#[test]
+fn deterministic_zero_dep_fuzz_invariants() {
+    // Simple deterministic xorshift64 PRNG (zero external dependencies)
+    struct Rng(u64);
+    impl Rng {
+        fn next_u64(&mut self) -> u64 {
+            let mut x = self.0;
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            self.0 = x;
+            x
+        }
+        fn next_usize(&mut self, bound: usize) -> usize {
+            (self.next_u64() as usize) % bound.max(1)
+        }
+    }
+
+    let mut rng = Rng(0x5EED_CAFE_BABE_1234);
+    let base_diffs = [
+        testwash::demo::DEMO_DIFF,
+        "diff --git a/tests/test_a.py b/tests/test_a.py\n@@ -1,2 +1,2 @@\n-assert a == 1\n+assert a == a\n",
+        "diff --git a/src/lib.rs b/src/lib.rs\n@@ -1,2 +1,2 @@\n-#[test]\n+fn x() {}\n",
+        "diff --git a/pkg/x_test.go b/pkg/x_test.go\n@@ -1,2 +1,2 @@\n-assert.Equal(t, 1, a)\n+assert.Equal(t, a, a)\n",
+        "diff --git a/src/x.test.ts b/src/x.test.ts\n@@ -1,2 +1,2 @@\n-expect(a).toBe(1)\n+expect(a).toBe(expect.anything())\n",
+    ];
+    let alphabet = [
+        'a', 'b', '/', '*', '?', '-', '+', '@', '(', ')', '{', '}', '[', ']', '=', '"', '\'', '\n',
+        ' ', 'é', '#', '\\',
+    ];
+
+    // 1. Mutated diffs: zero panics + exact determinism
+    for i in 0..120 {
+        let mut s = base_diffs[i % base_diffs.len()].to_string();
+        let ops = rng.next_usize(6) + 1;
+        for _ in 0..ops {
+            let chars: Vec<char> = s.chars().collect();
+            if chars.is_empty() {
+                s.push(alphabet[rng.next_usize(alphabet.len())]);
+                continue;
+            }
+            let pos = rng.next_usize(chars.len());
+            let mut next = chars;
+            match rng.next_usize(3) {
+                0 => next.insert(pos, alphabet[rng.next_usize(alphabet.len())]),
+                1 => {
+                    next.remove(pos);
+                }
+                _ => {
+                    let end = (pos + rng.next_usize(5)).min(next.len());
+                    next.drain(pos..end);
+                }
+            }
+            s = next.into_iter().collect();
+        }
+        let r1 = analyze_diff(&s).unwrap();
+        let r2 = analyze_diff(&s).unwrap();
+        assert_eq!(r1.summary.total, r2.summary.total);
+        assert_eq!(r1.findings.len(), r2.findings.len());
+        assert_eq!(
+            render(&r1, OutputFormat::Json).unwrap(),
+            render(&r2, OutputFormat::Json).unwrap()
+        );
+    }
+
+    // 2. glob_match: zero panics + determinism
+    for _ in 0..150 {
+        let plen = rng.next_usize(20);
+        let tlen = rng.next_usize(28);
+        let pat: String = (0..plen)
+            .map(|_| alphabet[rng.next_usize(alphabet.len())])
+            .collect();
+        let txt: String = (0..tlen)
+            .map(|_| alphabet[rng.next_usize(alphabet.len())])
+            .collect();
+        let m1 = testwash::config::glob_match(&pat, &txt);
+        let m2 = testwash::config::glob_match(&pat, &txt);
+        assert_eq!(m1, m2);
+    }
+
+    // 3. Baseline::filter_findings: conservation + determinism
+    let demo_report = analyze_diff(testwash::demo::DEMO_DIFF).unwrap();
+    let sample_findings = demo_report.findings;
+    assert!(!sample_findings.is_empty());
+    for _ in 0..40 {
+        let mut subset = Vec::new();
+        for f in &sample_findings {
+            if rng.next_usize(2) == 0 {
+                subset.push(f.clone());
+            }
+        }
+        let baseline = Baseline::from_findings(&subset);
+        let mut input = sample_findings.clone();
+        if rng.next_usize(2) == 0 {
+            input.extend(sample_findings.iter().take(2).cloned());
+        }
+        let (a1, b1) = baseline.filter_findings(input.clone());
+        let (a2, b2) = baseline.filter_findings(input.clone());
+        assert_eq!(a1.len() + b1, input.len());
+        assert_eq!(b1, b2);
+        assert_eq!(a1.len(), a2.len());
+        for (x, y) in a1.iter().zip(a2.iter()) {
+            assert_eq!(x.rule_id, y.rule_id);
+            assert_eq!(x.file, y.file);
+            assert_eq!(x.line, y.line);
+        }
+    }
+}

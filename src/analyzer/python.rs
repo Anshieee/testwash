@@ -2,8 +2,8 @@ use anyhow::{Context, Result};
 use tree_sitter::{Node, Parser};
 
 use crate::analyzer::{
-    build_hunk_side, cancel_unchanged, file_contains_any, is_test_path, normalize_ws,
-    touches_changed, FileAnalysis,
+    build_hunk_side, cancel_unchanged, file_contains_any, is_self_comparison, is_test_path,
+    normalize_ws, touches_changed, FileAnalysis,
 };
 use crate::diff::{FileDiff, LineKind};
 use crate::model::{Finding, Language, Severity};
@@ -95,10 +95,28 @@ fn is_suppression_comment(text: &str) -> Option<&'static str> {
     }
 }
 
-fn py_comparison_key(norm: &str) -> Option<(String, &'static str)> {
+fn py_comparison_key(norm: &str, reject_self_cmp: bool) -> Option<(String, &'static str)> {
     let body = norm.strip_prefix("assert ")?;
     for op in ["==", "!="] {
-        if let Some((lhs, _)) = body.split_once(op) {
+        if let Some((lhs, rhs_full)) = body.split_once(op) {
+            if reject_self_cmp {
+                let mut depth = 0usize;
+                let mut rhs = rhs_full;
+                for (idx, ch) in rhs_full.char_indices() {
+                    match ch {
+                        '(' | '[' | '{' => depth += 1,
+                        ')' | ']' | '}' => depth = depth.saturating_sub(1),
+                        ',' if depth == 0 => {
+                            rhs = &rhs_full[..idx];
+                            break;
+                        }
+                        _ => {}
+                    }
+                }
+                if is_self_comparison(lhs, rhs) {
+                    return None;
+                }
+            }
             return Some((lhs.trim().to_string(), op));
         }
     }
@@ -179,31 +197,42 @@ fn body_is_swallow_only(node: Node<'_>, src: &[u8]) -> bool {
 }
 
 fn extract_tolerances_from_text(text: &str, line_no: usize, out: &mut Vec<PyTolerance>) {
-    if !text.contains("approx") {
+    if !text.contains("approx") && !text.contains("isclose") && !text.contains("allclose") {
         return;
     }
     let norm = normalize_ws(text);
-    for kind in ["rel", "abs"] {
-        let needle = format!("{kind}=");
-        let mut search = norm.as_str();
-        while let Some(idx) = search.find(&needle) {
-            let after = &search[idx + needle.len()..];
-            let num_str: String = after
-                .chars()
-                .take_while(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '-' | '+'))
-                .collect();
-            if let Ok(val) = num_str.parse::<f64>() {
-                if val.is_finite() && val >= 0.0 {
-                    out.push(PyTolerance {
-                        kind,
-                        value: val,
-                        line: line_no,
-                        evidence: norm.clone(),
-                        norm: format!("{kind}={num_str}"),
-                    });
+    let bytes = norm.as_bytes();
+    for kind in ["rel_tol", "abs_tol", "rtol", "atol", "rel", "abs"] {
+        let mut offset = 0usize;
+        while let Some(rel_idx) = norm[offset..].find(kind) {
+            let idx = offset + rel_idx;
+            let prev_is_ident =
+                idx > 0 && (bytes[idx - 1].is_ascii_alphanumeric() || bytes[idx - 1] == b'_');
+            let after_kind = &norm[idx + kind.len()..];
+            if !prev_is_ident {
+                let trimmed = after_kind.trim_start();
+                if let Some(after_eq) = trimmed.strip_prefix('=') {
+                    let after_eq = after_eq.trim_start();
+                    let num_str: String = after_eq
+                        .chars()
+                        .take_while(|c| {
+                            c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '-' | '+')
+                        })
+                        .collect();
+                    if let Ok(val) = num_str.parse::<f64>() {
+                        if val.is_finite() && val >= 0.0 {
+                            out.push(PyTolerance {
+                                kind,
+                                value: val,
+                                line: line_no,
+                                evidence: norm.clone(),
+                                norm: format!("{kind}={num_str}"),
+                            });
+                        }
+                    }
                 }
             }
-            search = &after[num_str.len()..];
+            offset = idx + kind.len();
         }
     }
 }
@@ -390,7 +419,7 @@ pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
     let mut strong_added_keys: Vec<(String, &'static str)> = add_left
         .iter()
         .filter(|a| a.is_strong)
-        .filter_map(|a| py_comparison_key(&a.norm))
+        .filter_map(|a| py_comparison_key(&a.norm, true))
         .collect();
     let out_added_asserts: Vec<String> = add_left
         .iter()
@@ -406,7 +435,7 @@ pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
         }
         // Updating an expected value (`assert add(2, 2) == 5` -> `assert add(2, 2) == 4`)
         // keeps the same subject and equality operator, so it is not a weakening.
-        if let Some(key) = py_comparison_key(&rem.norm) {
+        if let Some(key) = py_comparison_key(&rem.norm, false) {
             if let Some(pos) = strong_added_keys.iter().position(|k| k == &key) {
                 strong_added_keys.swap_remove(pos);
                 continue;
