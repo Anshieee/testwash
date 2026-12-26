@@ -20,9 +20,16 @@
 ## Near-Term (2027 Q1–Q2)
 
 - **Package manager wrappers:** Homebrew tap, npm (`npx`), PyPI (`uvx`/`pipx`), and minimal OCI container image distributing the same checksum-verified binary.
-- **Additional language analyzers:** Ruby and PHP — each isolated in `src/analyzer/<lang>.rs`.
+- **Additional language analyzers:** Ruby and PHP — each isolated in `src/analyzer/<lang>.rs` *(shipped in v0.15.0)*.
 - **Deeper deterministic checks:** widened matchers (`==` → `>`, `toBe` → `toBeGreaterThan`), mocked-out subjects under test, and cross-file/import alias tracking in TS/JS and Python.
 - **Continued benchmark growth:** add real-world PRs whenever a bug or false positive turns up in the wild.
+- **Self-tamper rule hardening (high-signal, low-noise):**
+  - Baseline already shipped: `diff/policy-modified` (non-suppressible for `testwash.toml` and baseline JSON files) and `ci/workflow-weakened` (`continue-on-error: true`, `if: false`, `|| true`, `set +e`, `--passWithNoTests`, `--collect-only`, `--no-run`, `go test -run ^$`).
+  - Design principle: avoid noisy hard-fails on legitimate config/CI refactors. Prefer **semantic weakening checks** (e.g., comparing deleted vs. added policy thresholds, `report_only` flips, broadened `ignore`/`allow` globs, or lowered fail levels) over raw file-touched errors.
+  - Use **warn / review-tag semantics** by default for ambiguous edits (pair well with `CODEOWNERS` review on policy files), reserving **non-suppressible hard-fails** for unambiguous bypasses (inline `testwash:allow` must never silence `diff/policy-modified` or `diff/line-truncated`).
+  - Documented exclusions: formatting/comment-only edits, tightening a rule (e.g., `warn` → `error`), and removing entries from a baseline should stay clean.
+- **Process-verification positioning:** position `testwash` explicitly as a **deterministic agent-diff gate** — catching silent test/CI weakening in ~4–19 ms with zero LLM calls, complementing (not replacing) runtime test execution and human review.
+- **Optional future agentic manifest / MCP checks (opt-in):** explore isolated, opt-in rules for agent/MCP manifests (e.g., unpinned external skill/MCP server refs, overly broad tool scopes, or newly added wildcard permissions in PR diffs), strictly off by default until benchmarked for low noise.
 
 ---
 

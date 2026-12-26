@@ -48,4 +48,4 @@ Total real merged OSS PRs audited across sessions: **76+** across 15 major repos
 2. Publish [`docs/engineering-writeup.md`](engineering-writeup.md) on **Show HN**, **dev.to**, or the weekly `r/rust` *"What's Everyone Working on this Week?"* thread to drive first real human traffic.
 3. Publish the npm (`wrappers/npm/`) and PyPI (`wrappers/pypi/`) thin wrappers once you have npm/PyPI tokens configured.
 4. Pin a subset of the Ruby/PHP audited PRs in `benchmarks/manifest.json` (and add 4 Ruby/PHP adversarial patches to `benchmarks/adversarial/`).
-5. Long-term (`v1.0` per [`ROADMAP.md`](../ROADMAP.md)): org-wide shared `testwash.toml` inheritance, versioned JSON/SARIF schemas, cross-file alias tracking, and optional `testwash verify`.
+5. Long-term (`v1.0` per [`ROADMAP.md`](../ROADMAP.md)): org-wide shared `testwash.toml` inheritance, semantic self-tamper hardening (low-noise config-weakening diffs), process-verification positioning (*deterministic agent-diff gate*), optional opt-in agentic manifest / MCP checks, versioned JSON/SARIF schemas, cross-file alias tracking, and optional `testwash verify`.
