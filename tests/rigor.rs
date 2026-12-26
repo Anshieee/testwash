@@ -1433,3 +1433,102 @@ index 1111111..2222222 100644
     // CI: quoted # before || true, space-before-colon continue-on-error, set +o errexit, if: 0
     assert_eq!(count("ci/workflow-weakened"), 4, "got {:?}", r.findings);
 }
+
+#[test]
+fn java_analyzer_catches_weakenings_and_avoids_false_positives() {
+    let diff = r#"diff --git a/src/test/java/com/example/CalcTest.java b/src/test/java/com/example/CalcTest.java
+index 1111111..2222222 100644
+--- a/src/test/java/com/example/CalcTest.java
++++ b/src/test/java/com/example/CalcTest.java
+@@ -1,22 +1,19 @@
+ class CalcTest {
+-    @Test
+-    void oldTest() {
+-        assertEquals(42, calc());
+-    }
+-
+     @ParameterizedTest
++    @Disabled("flaky on CI")
+     void flakyTest() {
+-        assertEquals(10, add(5, 5));
++        assertEquals(10, add(5, 5));
+     }
+ 
+     @Test
+     void updatedExpected() {
+-        assertEquals(5, add(2, 2));
++        assertEquals(4, add(2, 2));
+     }
+ 
+     @Test
+     void decoyAssert() {
+-        assertEquals(expected, compute());
++        assertEquals(1, 1);
++        String s = "@Ignore assertEquals(1, 2);";
+     }
+ }
+"#;
+    let r = analyze_diff(diff).unwrap();
+    let count = |id: &str| r.findings.iter().filter(|f| f.rule_id == id).count();
+    assert_eq!(count("java/deleted-test"), 1, "got {:?}", r.findings);
+    assert_eq!(count("java/added-skip"), 1, "got {:?}", r.findings);
+    // oldTest's assertEquals(42, calc()) + decoyAssert's replaced assertEquals(expected, compute()).
+    // updatedExpected stays clean, and string literal decoy is ignored.
+    assert_eq!(count("java/assertion-weakened"), 2, "got {:?}", r.findings);
+
+    let cfg = Config::from_toml_str("[languages]\njava = false\n").unwrap();
+    let disabled = analyze_diff_with_config(diff, &cfg).unwrap();
+    assert_eq!(disabled.summary.total, 0, "got {:?}", disabled.findings);
+}
+
+#[test]
+fn csharp_analyzer_catches_weakenings_and_avoids_false_positives() {
+    let diff = r#"diff --git a/tests/CalcTests.cs b/tests/CalcTests.cs
+index 1111111..2222222 100644
+--- a/tests/CalcTests.cs
++++ b/tests/CalcTests.cs
+@@ -1,22 +1,20 @@
+ class CalcTests {
+-    [Fact]
+-    public void OldTest() {
+-        Assert.Equal(42, Calc());
+-    }
+-
+-    [Fact]
++    [Fact(Skip = "flaky on CI")]
+     public void FlakyTest() {
+         Assert.Equal(10, Add(5, 5));
+     }
+ 
+     [Theory]
+     public void UpdatedExpected() {
+-        Assert.Equal(5, Add(2, 2));
++        Assert.Equal(4, Add(2, 2));
+     }
+ 
+     [Test]
++    [Ignore("temporarily disabled")]
+     public void DecoyAssert() {
+-        Assert.Equal(expected, Compute());
++        Assert.Equal(1, 1);
++        var s = "[Ignore] Assert.Equal(1, 2);";
+     }
+ }
+"#;
+    let r = analyze_diff(diff).unwrap();
+    let count = |id: &str| r.findings.iter().filter(|f| f.rule_id == id).count();
+    assert_eq!(count("csharp/deleted-test"), 1, "got {:?}", r.findings);
+    assert_eq!(count("csharp/added-skip"), 2, "got {:?}", r.findings);
+    // OldTest's Assert.Equal(42, Calc()) + DecoyAssert's replaced Assert.Equal(expected, Compute()).
+    // UpdatedExpected stays clean, and string literal decoy is ignored.
+    assert_eq!(
+        count("csharp/assertion-weakened"),
+        2,
+        "got {:?}",
+        r.findings
+    );
+
+    let cfg = Config::from_toml_str("[languages]\ncsharp = false\n").unwrap();
+    let disabled = analyze_diff_with_config(diff, &cfg).unwrap();
+    assert_eq!(disabled.summary.total, 0, "got {:?}", disabled.findings);
+}

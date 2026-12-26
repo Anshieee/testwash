@@ -1,5 +1,7 @@
 mod ci;
+mod csharp;
 mod go;
+mod java;
 mod js;
 mod python;
 mod rust;
@@ -80,6 +82,8 @@ pub fn analyze_files(files: &[FileDiff]) -> Result<Vec<Finding>> {
             Language::Rust => "rust",
             Language::Python => "python",
             Language::Go => "go",
+            Language::Java => "java",
+            Language::CSharp => "csharp",
             Language::JavaScript | Language::TypeScript | Language::Tsx => "js",
             Language::Yaml => unreachable!(),
         };
@@ -88,6 +92,8 @@ pub fn analyze_files(files: &[FileDiff]) -> Result<Vec<Finding>> {
             Language::Rust => rust::analyze(file)?,
             Language::Python => python::analyze(file)?,
             Language::Go => go::analyze(file)?,
+            Language::Java => java::analyze(file)?,
+            Language::CSharp => csharp::analyze(file)?,
             Language::JavaScript | Language::TypeScript | Language::Tsx => js::analyze(file, lang)?,
             Language::Yaml => unreachable!(),
         };
@@ -256,6 +262,12 @@ pub fn is_test_path(path: &str) -> bool {
         || filename.ends_with(".spec.tsx")
         || filename.ends_with(".spec.js")
         || filename.ends_with(".spec.jsx")
+        || filename.ends_with("test.java")
+        || filename.ends_with("tests.java")
+        || filename.ends_with("it.java")
+        || filename.ends_with("testcase.java")
+        || filename.ends_with("test.cs")
+        || filename.ends_with("tests.cs")
         || filename == "conftest.py"
 }
 

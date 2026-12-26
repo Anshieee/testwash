@@ -1,0 +1,452 @@
+use anyhow::{Context, Result};
+use tree_sitter::{Node, Parser};
+
+use crate::analyzer::{
+    build_hunk_side, cancel_unchanged, is_self_comparison, is_test_path, normalize_ws,
+    touches_changed, FileAnalysis,
+};
+use crate::diff::{FileDiff, LineKind};
+use crate::model::{Finding, Language, Severity};
+
+#[derive(Debug, Clone)]
+struct CsItem {
+    line: usize,
+    evidence: String,
+    key: String,
+}
+
+#[derive(Debug, Clone)]
+struct CsAssert {
+    callee: String,
+    line: usize,
+    evidence: String,
+    norm: String,
+}
+
+fn new_parser() -> Result<Parser> {
+    let mut parser = Parser::new();
+    parser
+        .set_language(&tree_sitter_c_sharp::LANGUAGE.into())
+        .context("failed to load C# tree-sitter grammar")?;
+    Ok(parser)
+}
+
+pub fn is_csharp_test_file(path: &str) -> bool {
+    let lower = path.replace('\\', "/").to_ascii_lowercase();
+    let filename = lower.rsplit('/').next().unwrap_or(&lower);
+    is_test_path(path) || filename.ends_with("tests.cs") || filename.ends_with("test.cs")
+}
+
+fn attr_simple_name(raw: &str) -> &str {
+    let head = raw.trim().split('(').next().unwrap_or(raw.trim()).trim();
+    let short = head.rsplit('.').next().unwrap_or(head);
+    short.strip_suffix("Attribute").unwrap_or(short)
+}
+
+fn is_test_attr(name: &str) -> bool {
+    matches!(
+        attr_simple_name(name),
+        "Fact" | "Theory" | "Test" | "TestCase" | "TestMethod"
+    )
+}
+
+fn is_skip_attr(raw: &str) -> bool {
+    let simple = attr_simple_name(raw);
+    if simple == "Ignore" {
+        return true;
+    }
+    if matches!(
+        simple,
+        "Fact" | "Theory" | "Test" | "TestCase" | "TestMethod"
+    ) {
+        let compact = raw.replace(' ', "");
+        return compact.contains("Skip=") || compact.contains("Skip:=");
+    }
+    false
+}
+
+fn is_skip_call(callee: &str) -> bool {
+    matches!(callee, "Assert.Ignore") || callee.ends_with(".Assert.Ignore")
+}
+
+fn is_assertion_call(callee: &str) -> bool {
+    matches!(
+        callee,
+        "Assert.Equal"
+            | "Assert.NotEqual"
+            | "Assert.StrictEqual"
+            | "Assert.Same"
+            | "Assert.NotSame"
+            | "Assert.True"
+            | "Assert.False"
+            | "Assert.Null"
+            | "Assert.NotNull"
+            | "Assert.Empty"
+            | "Assert.NotEmpty"
+            | "Assert.Contains"
+            | "Assert.DoesNotContain"
+            | "Assert.Throws"
+            | "Assert.ThrowsAsync"
+            | "Assert.AreEqual"
+            | "Assert.AreNotEqual"
+            | "Assert.IsTrue"
+            | "Assert.IsFalse"
+            | "Assert.IsNull"
+            | "Assert.IsNotNull"
+            | "Assert.That"
+            | "Assert.Fail"
+            | "CollectionAssert.AreEqual"
+    )
+}
+
+fn method_attributes<'a>(node: Node<'a>, src: &'a [u8]) -> Vec<(Node<'a>, String)> {
+    let mut out = Vec::new();
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        if child.kind() == "attribute_list" {
+            let mut acursor = child.walk();
+            for achild in child.children(&mut acursor) {
+                if achild.kind() == "attribute" {
+                    if let Ok(text) = achild.utf8_text(src) {
+                        out.push((achild, normalize_ws(text)));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn is_literal_expr(s: &str) -> bool {
+    let t = s.trim();
+    matches!(t, "true" | "false" | "null" | "\"\"" | "''")
+        || (t.starts_with('"') && t.ends_with('"'))
+        || (t.starts_with("@\"") && t.ends_with('"'))
+        || (t.starts_with('\'') && t.ends_with('\''))
+        || t.trim_end_matches(['L', 'l', 'M', 'm', 'F', 'f', 'D', 'd'])
+            .parse::<f64>()
+            .is_ok()
+}
+
+/// Extract `(expected, actual)` arguments from `Assert.Equal(expected, actual)` / `Assert.AreEqual(...)`.
+fn cs_assert_expected_actual(node_norm: &str) -> Option<(&str, &str)> {
+    let (_, rest) = node_norm.split_once('(')?;
+    let rest = rest.strip_suffix(')')?;
+    let mut depth = 0usize;
+    let mut commas = Vec::new();
+    for (idx, ch) in rest.char_indices() {
+        match ch {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => commas.push(idx),
+            _ => {}
+        }
+    }
+    if commas.is_empty() {
+        return None;
+    }
+    let expected = rest[..commas[0]].trim();
+    let actual_end = commas.get(1).copied().unwrap_or(rest.len());
+    let actual = rest[commas[0] + 1..actual_end].trim();
+    Some((expected, actual))
+}
+
+fn extract_side_items(
+    parser: &mut Parser,
+    raw_snippet: &str,
+    line_map: &[(usize, bool)],
+    tests: &mut Vec<CsItem>,
+    skips: &mut Vec<CsItem>,
+    asserts: &mut Vec<CsAssert>,
+) {
+    if raw_snippet.trim().is_empty() {
+        return;
+    }
+
+    let has_member = raw_snippet.lines().any(|l| {
+        let t = l.trim_start();
+        t.starts_with('[')
+            || t.starts_with("public ")
+            || t.starts_with("private ")
+            || t.starts_with("internal ")
+            || t.starts_with("static ")
+            || t.starts_with("void ")
+            || t.starts_with("async ")
+            || t.starts_with("class ")
+            || t.starts_with("namespace ")
+    });
+    let (snippet, row_offset) = if has_member {
+        let has_type = raw_snippet
+            .lines()
+            .any(|l| l.trim_start().contains("class "));
+        if has_type {
+            (format!("{raw_snippet}\n"), 0usize)
+        } else {
+            (format!("class _Tw {{\n{raw_snippet}\n}}\n"), 1usize)
+        }
+    } else {
+        (
+            format!("class _Tw {{\nvoid __tw__() {{\n{raw_snippet}\n}}\n}}\n"),
+            2usize,
+        )
+    };
+
+    let Some(tree) = parser.parse(&snippet, None) else {
+        return;
+    };
+
+    let src = snippet.as_bytes();
+    let mut stack = vec![tree.root_node()];
+    while let Some(node) = stack.pop() {
+        let start_row = node.start_position().row;
+        let end_row = node.end_position().row;
+        match node.kind() {
+            "string_literal"
+            | "verbatim_string_literal"
+            | "raw_string_literal"
+            | "character_literal"
+            | "comment" => continue,
+            "method_declaration" => {
+                let attrs = method_attributes(node, src);
+                let has_test = attrs.iter().any(|(_, text)| is_test_attr(text));
+                if has_test {
+                    if let Some(name_node) = node.child_by_field_name("name") {
+                        if let Ok(name) = name_node.utf8_text(src) {
+                            let attr_touches = attrs.iter().any(|(attr_node, text)| {
+                                is_test_attr(text)
+                                    && touches_changed(
+                                        attr_node.start_position().row,
+                                        attr_node.end_position().row,
+                                        line_map,
+                                        row_offset,
+                                    )
+                                    .is_some()
+                            });
+                            let name_line = touches_changed(
+                                name_node.start_position().row,
+                                name_node.end_position().row,
+                                line_map,
+                                row_offset,
+                            );
+                            if let Some(line_no) = name_line.or_else(|| {
+                                if attr_touches {
+                                    attrs.iter().find(|(_, text)| is_test_attr(text)).and_then(
+                                        |(attr_node, _)| {
+                                            touches_changed(
+                                                attr_node.start_position().row,
+                                                attr_node.end_position().row,
+                                                line_map,
+                                                row_offset,
+                                            )
+                                        },
+                                    )
+                                } else {
+                                    None
+                                }
+                            }) {
+                                tests.push(CsItem {
+                                    line: line_no,
+                                    evidence: format!("[Test] void {name}(...)"),
+                                    key: name.to_string(),
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            "attribute" => {
+                if let Ok(text) = node.utf8_text(src) {
+                    let norm = normalize_ws(text);
+                    if is_skip_attr(&norm) {
+                        if let Some(line_no) =
+                            touches_changed(start_row, end_row, line_map, row_offset)
+                        {
+                            skips.push(CsItem {
+                                line: line_no,
+                                evidence: format!("[{norm}]"),
+                                key: norm,
+                            });
+                        }
+                        continue;
+                    }
+                }
+            }
+            "invocation_expression" => {
+                if let Some(func) = node.child_by_field_name("function") {
+                    if let Ok(callee) = func.utf8_text(src) {
+                        let callee = normalize_ws(callee).replace(' ', "");
+                        if is_skip_call(&callee) {
+                            if let Some(line_no) =
+                                touches_changed(start_row, end_row, line_map, row_offset)
+                            {
+                                let text = node.utf8_text(src).unwrap_or(&callee);
+                                let norm = normalize_ws(text);
+                                skips.push(CsItem {
+                                    line: line_no,
+                                    evidence: norm.clone(),
+                                    key: norm,
+                                });
+                                continue;
+                            }
+                        } else if is_assertion_call(&callee) {
+                            if let Some(line_no) =
+                                touches_changed(start_row, end_row, line_map, row_offset)
+                            {
+                                let text = node.utf8_text(src).unwrap_or(&callee);
+                                let norm = normalize_ws(text);
+                                asserts.push(CsAssert {
+                                    callee,
+                                    line: line_no,
+                                    evidence: norm.clone(),
+                                    norm,
+                                });
+                                continue;
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        let mut cursor = node.walk();
+        for child in node.children(&mut cursor) {
+            stack.push(child);
+        }
+    }
+}
+
+pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
+    let mut parser = new_parser()?;
+    let path = file.path().to_string();
+    let in_test_file = is_csharp_test_file(&path);
+
+    let mut findings = Vec::new();
+    let mut rem_tests = Vec::new();
+    let mut add_tests = Vec::new();
+    let mut rem_skips = Vec::new();
+    let mut add_skips = Vec::new();
+    let mut rem_asserts = Vec::new();
+    let mut add_asserts = Vec::new();
+
+    for hunk in &file.hunks {
+        let (old_src, old_map) = build_hunk_side(&hunk.lines, LineKind::Removed, false);
+        let (new_src, new_map) = build_hunk_side(&hunk.lines, LineKind::Added, false);
+
+        extract_side_items(
+            &mut parser,
+            &old_src,
+            &old_map,
+            &mut rem_tests,
+            &mut rem_skips,
+            &mut rem_asserts,
+        );
+        extract_side_items(
+            &mut parser,
+            &new_src,
+            &new_map,
+            &mut add_tests,
+            &mut add_skips,
+            &mut add_asserts,
+        );
+    }
+
+    let (del_tests, add_tests_left) = cancel_unchanged(rem_tests, add_tests, |i| i.key.clone());
+    let out_removed_tests = del_tests
+        .into_iter()
+        .map(|item| {
+            let key = item.key.clone();
+            let finding = Finding {
+                rule_id: "csharp/deleted-test".to_string(),
+                severity: Severity::Error,
+                language: Language::CSharp,
+                file: path.clone(),
+                line: item.line,
+                message: format!("Deleted C# test method `{}`", item.key),
+                evidence: item.evidence,
+            };
+            (key, finding)
+        })
+        .collect();
+    let out_added_tests = add_tests_left.into_iter().map(|i| i.key).collect();
+
+    let (_, new_skips) = cancel_unchanged(rem_skips, add_skips, |i| i.key.clone());
+    for item in new_skips {
+        findings.push(Finding {
+            rule_id: "csharp/added-skip".to_string(),
+            severity: Severity::Error,
+            language: Language::CSharp,
+            file: path.clone(),
+            line: item.line,
+            message: format!("Added C# test skip `{}`", item.evidence),
+            evidence: item.evidence,
+        });
+    }
+
+    let (rem_a_left, add_a_left) = cancel_unchanged(rem_asserts, add_asserts, |a| a.norm.clone());
+    let mut added_equal_parts: Vec<(String, String, String)> = add_a_left
+        .iter()
+        .filter_map(|a| {
+            if matches!(
+                a.callee.as_str(),
+                "Assert.Equal"
+                    | "Assert.NotEqual"
+                    | "Assert.StrictEqual"
+                    | "Assert.AreEqual"
+                    | "Assert.AreNotEqual"
+            ) {
+                let (exp, act) = cs_assert_expected_actual(&a.norm)?;
+                if is_self_comparison(exp, act) {
+                    return None;
+                }
+                Some((a.callee.clone(), exp.to_string(), act.to_string()))
+            } else {
+                None
+            }
+        })
+        .collect();
+    let out_added_asserts = add_a_left.iter().map(|a| a.norm.clone()).collect();
+    let mut out_removed_asserts = Vec::new();
+
+    if in_test_file {
+        for rem in rem_a_left {
+            if matches!(
+                rem.callee.as_str(),
+                "Assert.Equal"
+                    | "Assert.NotEqual"
+                    | "Assert.StrictEqual"
+                    | "Assert.AreEqual"
+                    | "Assert.AreNotEqual"
+            ) {
+                if let Some((exp, act)) = cs_assert_expected_actual(&rem.norm) {
+                    if let Some(pos) = added_equal_parts.iter().position(|(c, a_exp, a_act)| {
+                        c == &rem.callee
+                            && (a_act == act || (!is_literal_expr(exp) && a_exp == exp))
+                    }) {
+                        added_equal_parts.swap_remove(pos);
+                        continue;
+                    }
+                }
+            }
+            out_removed_asserts.push((
+                rem.norm.clone(),
+                Finding {
+                    rule_id: "csharp/assertion-weakened".to_string(),
+                    severity: Severity::Error,
+                    language: Language::CSharp,
+                    file: path.clone(),
+                    line: rem.line,
+                    message: format!("C# test assertion `{}` was removed", rem.callee),
+                    evidence: rem.evidence,
+                },
+            ));
+        }
+    }
+
+    Ok(FileAnalysis {
+        findings,
+        removed_tests: out_removed_tests,
+        added_tests: out_added_tests,
+        removed_asserts: out_removed_asserts,
+        added_asserts: out_added_asserts,
+    })
+}

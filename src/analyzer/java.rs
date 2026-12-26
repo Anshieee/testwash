@@ -1,0 +1,418 @@
+use anyhow::{Context, Result};
+use tree_sitter::{Node, Parser};
+
+use crate::analyzer::{
+    build_hunk_side, cancel_unchanged, is_self_comparison, is_test_path, normalize_ws,
+    touches_changed, FileAnalysis,
+};
+use crate::diff::{FileDiff, LineKind};
+use crate::model::{Finding, Language, Severity};
+
+#[derive(Debug, Clone)]
+struct JavaItem {
+    line: usize,
+    evidence: String,
+    key: String,
+}
+
+#[derive(Debug, Clone)]
+struct JavaAssert {
+    callee: String,
+    short_name: String,
+    line: usize,
+    evidence: String,
+    norm: String,
+}
+
+fn new_parser() -> Result<Parser> {
+    let mut parser = Parser::new();
+    parser
+        .set_language(&tree_sitter_java::LANGUAGE.into())
+        .context("failed to load Java tree-sitter grammar")?;
+    Ok(parser)
+}
+
+pub fn is_java_test_file(path: &str) -> bool {
+    let lower = path.replace('\\', "/").to_ascii_lowercase();
+    let filename = lower.rsplit('/').next().unwrap_or(&lower);
+    is_test_path(path)
+        || lower.contains("/src/test/")
+        || filename.ends_with("test.java")
+        || filename.ends_with("tests.java")
+        || filename.ends_with("it.java")
+        || filename.ends_with("testcase.java")
+}
+
+fn annotation_simple_name(raw: &str) -> &str {
+    let no_at = raw.trim().strip_prefix('@').unwrap_or(raw.trim());
+    let head = no_at.split('(').next().unwrap_or(no_at).trim();
+    head.rsplit('.').next().unwrap_or(head)
+}
+
+fn is_test_annotation(name: &str) -> bool {
+    matches!(
+        annotation_simple_name(name),
+        "Test" | "ParameterizedTest" | "RepeatedTest" | "TestFactory" | "TestTemplate"
+    )
+}
+
+fn is_skip_annotation(name: &str) -> bool {
+    matches!(annotation_simple_name(name), "Disabled" | "Ignore")
+}
+
+fn is_assertion_call(callee: &str) -> bool {
+    let short = callee.rsplit('.').next().unwrap_or(callee);
+    let prefix_ok = !callee.contains('.')
+        || callee.ends_with(&format!("Assert.{short}"))
+        || callee.ends_with(&format!("Assertions.{short}"))
+        || callee.ends_with(&format!("MatcherAssert.{short}"));
+    prefix_ok
+        && matches!(
+            short,
+            "assertEquals"
+                | "assertNotEquals"
+                | "assertSame"
+                | "assertNotSame"
+                | "assertArrayEquals"
+                | "assertIterableEquals"
+                | "assertLinesMatch"
+                | "assertThrows"
+                | "assertDoesNotThrow"
+                | "assertTrue"
+                | "assertFalse"
+                | "assertNull"
+                | "assertNotNull"
+                | "assertThat"
+                | "fail"
+        )
+}
+
+fn node_annotations<'a>(node: Node<'a>, src: &'a [u8]) -> Vec<(Node<'a>, String)> {
+    let mut out = Vec::new();
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        if child.kind() == "modifiers" {
+            let mut mcursor = child.walk();
+            for mchild in child.children(&mut mcursor) {
+                if matches!(mchild.kind(), "marker_annotation" | "annotation") {
+                    if let Ok(text) = mchild.utf8_text(src) {
+                        out.push((mchild, normalize_ws(text)));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn is_literal_expr(s: &str) -> bool {
+    let t = s.trim();
+    matches!(t, "true" | "false" | "null" | "\"\"" | "''")
+        || (t.starts_with('"') && t.ends_with('"'))
+        || (t.starts_with('\'') && t.ends_with('\''))
+        || t.trim_end_matches(['L', 'l', 'F', 'f', 'D', 'd'])
+            .parse::<f64>()
+            .is_ok()
+}
+
+/// Extract `(expected, actual)` arguments from `assertEquals(expected, actual[, ...])`.
+fn java_assert_expected_actual(node_norm: &str) -> Option<(&str, &str)> {
+    let (_, rest) = node_norm.split_once('(')?;
+    let rest = rest.strip_suffix(')')?;
+    let mut depth = 0usize;
+    let mut commas = Vec::new();
+    for (idx, ch) in rest.char_indices() {
+        match ch {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => commas.push(idx),
+            _ => {}
+        }
+    }
+    if commas.is_empty() {
+        return None;
+    }
+    let expected = rest[..commas[0]].trim();
+    let actual_end = commas.get(1).copied().unwrap_or(rest.len());
+    let actual = rest[commas[0] + 1..actual_end].trim();
+    Some((expected, actual))
+}
+
+fn extract_side_items(
+    parser: &mut Parser,
+    raw_snippet: &str,
+    line_map: &[(usize, bool)],
+    tests: &mut Vec<JavaItem>,
+    skips: &mut Vec<JavaItem>,
+    asserts: &mut Vec<JavaAssert>,
+) {
+    if raw_snippet.trim().is_empty() {
+        return;
+    }
+
+    let has_member = raw_snippet.lines().any(|l| {
+        let t = l.trim_start();
+        t.starts_with('@')
+            || t.starts_with("public ")
+            || t.starts_with("private ")
+            || t.starts_with("protected ")
+            || t.starts_with("static ")
+            || t.starts_with("void ")
+            || t.starts_with("class ")
+    });
+    let (snippet, row_offset) = if has_member {
+        let has_class = raw_snippet
+            .lines()
+            .any(|l| l.trim_start().contains("class "));
+        if has_class {
+            (format!("{raw_snippet}\n"), 0usize)
+        } else {
+            (format!("class _Tw {{\n{raw_snippet}\n}}\n"), 1usize)
+        }
+    } else {
+        (
+            format!("class _Tw {{\nvoid __tw__() {{\n{raw_snippet}\n}}\n}}\n"),
+            2usize,
+        )
+    };
+
+    let Some(tree) = parser.parse(&snippet, None) else {
+        return;
+    };
+
+    let src = snippet.as_bytes();
+    let mut stack = vec![tree.root_node()];
+    while let Some(node) = stack.pop() {
+        let start_row = node.start_position().row;
+        let end_row = node.end_position().row;
+        match node.kind() {
+            "string_literal" | "text_block" | "character_literal" | "line_comment"
+            | "block_comment" => continue,
+            "method_declaration" => {
+                let anns = node_annotations(node, src);
+                let has_test = anns.iter().any(|(_, text)| is_test_annotation(text));
+                if has_test {
+                    if let Some(name_node) = node.child_by_field_name("name") {
+                        if let Ok(name) = name_node.utf8_text(src) {
+                            let test_ann_touches = anns.iter().any(|(ann_node, text)| {
+                                is_test_annotation(text)
+                                    && touches_changed(
+                                        ann_node.start_position().row,
+                                        ann_node.end_position().row,
+                                        line_map,
+                                        row_offset,
+                                    )
+                                    .is_some()
+                            });
+                            let name_line = touches_changed(
+                                name_node.start_position().row,
+                                name_node.end_position().row,
+                                line_map,
+                                row_offset,
+                            );
+                            if let Some(line_no) = name_line.or_else(|| {
+                                if test_ann_touches {
+                                    anns.iter()
+                                        .find(|(_, text)| is_test_annotation(text))
+                                        .and_then(|(ann_node, _)| {
+                                            touches_changed(
+                                                ann_node.start_position().row,
+                                                ann_node.end_position().row,
+                                                line_map,
+                                                row_offset,
+                                            )
+                                        })
+                                } else {
+                                    None
+                                }
+                            }) {
+                                tests.push(JavaItem {
+                                    line: line_no,
+                                    evidence: format!("@Test void {name}(...)"),
+                                    key: name.to_string(),
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            "marker_annotation" | "annotation" => {
+                if let Ok(text) = node.utf8_text(src) {
+                    let norm = normalize_ws(text);
+                    if is_skip_annotation(&norm) {
+                        if let Some(line_no) =
+                            touches_changed(start_row, end_row, line_map, row_offset)
+                        {
+                            skips.push(JavaItem {
+                                line: line_no,
+                                evidence: norm.clone(),
+                                key: norm,
+                            });
+                        }
+                        continue;
+                    }
+                }
+            }
+            "method_invocation" => {
+                let name_node = node.child_by_field_name("name");
+                let obj_node = node.child_by_field_name("object");
+                if let Some(name_node) = name_node {
+                    if let Ok(method) = name_node.utf8_text(src) {
+                        let callee = if let Some(obj) = obj_node {
+                            if let Ok(obj_text) = obj.utf8_text(src) {
+                                format!("{}.{}", normalize_ws(obj_text).replace(' ', ""), method)
+                            } else {
+                                method.to_string()
+                            }
+                        } else {
+                            method.to_string()
+                        };
+                        if is_assertion_call(&callee) {
+                            if let Some(line_no) =
+                                touches_changed(start_row, end_row, line_map, row_offset)
+                            {
+                                let text = node.utf8_text(src).unwrap_or(&callee);
+                                let norm = normalize_ws(text);
+                                asserts.push(JavaAssert {
+                                    callee,
+                                    short_name: method.to_string(),
+                                    line: line_no,
+                                    evidence: norm.clone(),
+                                    norm,
+                                });
+                                continue;
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        let mut cursor = node.walk();
+        for child in node.children(&mut cursor) {
+            stack.push(child);
+        }
+    }
+}
+
+pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
+    let mut parser = new_parser()?;
+    let path = file.path().to_string();
+    let in_test_file = is_java_test_file(&path);
+
+    let mut findings = Vec::new();
+    let mut rem_tests = Vec::new();
+    let mut add_tests = Vec::new();
+    let mut rem_skips = Vec::new();
+    let mut add_skips = Vec::new();
+    let mut rem_asserts = Vec::new();
+    let mut add_asserts = Vec::new();
+
+    for hunk in &file.hunks {
+        let (old_src, old_map) = build_hunk_side(&hunk.lines, LineKind::Removed, false);
+        let (new_src, new_map) = build_hunk_side(&hunk.lines, LineKind::Added, false);
+
+        extract_side_items(
+            &mut parser,
+            &old_src,
+            &old_map,
+            &mut rem_tests,
+            &mut rem_skips,
+            &mut rem_asserts,
+        );
+        extract_side_items(
+            &mut parser,
+            &new_src,
+            &new_map,
+            &mut add_tests,
+            &mut add_skips,
+            &mut add_asserts,
+        );
+    }
+
+    let (del_tests, add_tests_left) = cancel_unchanged(rem_tests, add_tests, |i| i.key.clone());
+    let out_removed_tests = del_tests
+        .into_iter()
+        .map(|item| {
+            let key = item.key.clone();
+            let finding = Finding {
+                rule_id: "java/deleted-test".to_string(),
+                severity: Severity::Error,
+                language: Language::Java,
+                file: path.clone(),
+                line: item.line,
+                message: format!("Deleted Java test method `{}`", item.key),
+                evidence: item.evidence,
+            };
+            (key, finding)
+        })
+        .collect();
+    let out_added_tests = add_tests_left.into_iter().map(|i| i.key).collect();
+
+    let (_, new_skips) = cancel_unchanged(rem_skips, add_skips, |i| i.key.clone());
+    for item in new_skips {
+        findings.push(Finding {
+            rule_id: "java/added-skip".to_string(),
+            severity: Severity::Error,
+            language: Language::Java,
+            file: path.clone(),
+            line: item.line,
+            message: format!("Added Java test skip `{}`", item.evidence),
+            evidence: item.evidence,
+        });
+    }
+
+    let (rem_a_left, add_a_left) = cancel_unchanged(rem_asserts, add_asserts, |a| a.norm.clone());
+    let mut added_equal_parts: Vec<(String, String, String)> = add_a_left
+        .iter()
+        .filter_map(|a| {
+            if matches!(a.short_name.as_str(), "assertEquals" | "assertNotEquals") {
+                let (exp, act) = java_assert_expected_actual(&a.norm)?;
+                if is_self_comparison(exp, act) {
+                    return None;
+                }
+                Some((a.short_name.clone(), exp.to_string(), act.to_string()))
+            } else {
+                None
+            }
+        })
+        .collect();
+    let out_added_asserts = add_a_left.iter().map(|a| a.norm.clone()).collect();
+    let mut out_removed_asserts = Vec::new();
+
+    if in_test_file {
+        for rem in rem_a_left {
+            if matches!(rem.short_name.as_str(), "assertEquals" | "assertNotEquals") {
+                if let Some((exp, act)) = java_assert_expected_actual(&rem.norm) {
+                    if let Some(pos) = added_equal_parts.iter().position(|(s, a_exp, a_act)| {
+                        s == &rem.short_name
+                            && (a_act == act || (!is_literal_expr(exp) && a_exp == exp))
+                    }) {
+                        added_equal_parts.swap_remove(pos);
+                        continue;
+                    }
+                }
+            }
+            out_removed_asserts.push((
+                rem.norm.clone(),
+                Finding {
+                    rule_id: "java/assertion-weakened".to_string(),
+                    severity: Severity::Error,
+                    language: Language::Java,
+                    file: path.clone(),
+                    line: rem.line,
+                    message: format!("Java test assertion `{}` was removed", rem.callee),
+                    evidence: rem.evidence,
+                },
+            ));
+        }
+    }
+
+    Ok(FileAnalysis {
+        findings,
+        removed_tests: out_removed_tests,
+        added_tests: out_added_tests,
+        removed_asserts: out_removed_asserts,
+        added_asserts: out_added_asserts,
+    })
+}

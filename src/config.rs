@@ -51,6 +51,8 @@ rust = true
 python = true
 js = true
 go = true
+java = true
+csharp = true
 
 # Per-rule overrides: "error", "warn" (or "warning"), or "off"
 # Supports wildcards like "python/*" = "off" or exact IDs like "rust/added-allow" = "off".
@@ -113,6 +115,8 @@ pub struct LanguageConfig {
     pub python: Option<bool>,
     pub js: Option<bool>,
     pub go: Option<bool>,
+    pub java: Option<bool>,
+    pub csharp: Option<bool>,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -225,6 +229,8 @@ impl Config {
                 self.languages.js.unwrap_or(true)
             }
             Language::Go => self.languages.go.unwrap_or(true),
+            Language::Java => self.languages.java.unwrap_or(true),
+            Language::CSharp => self.languages.csharp.unwrap_or(true),
             Language::Yaml => true,
         }
     }
@@ -248,6 +254,8 @@ impl Config {
                 "python" => self.languages.python == Some(false),
                 "js" => self.languages.js == Some(false),
                 "go" => self.languages.go == Some(false),
+                "java" => self.languages.java == Some(false),
+                "csharp" => self.languages.csharp == Some(false),
                 _ => false,
             };
             if lang_disabled {
@@ -276,6 +284,10 @@ impl Config {
                         | "js/added-skip"
                         | "go/deleted-test"
                         | "go/added-skip"
+                        | "java/deleted-test"
+                        | "java/added-skip"
+                        | "csharp/deleted-test"
+                        | "csharp/added-skip"
                         | "ci/workflow-weakened"
                         | "diff/test-file-renamed"
                 ) {
@@ -344,7 +356,7 @@ pub fn is_valid_rule_selector(key: &str) -> bool {
     if let Some(prefix) = key.strip_suffix("/*") {
         return matches!(
             prefix,
-            "rust" | "python" | "js" | "go" | "ci" | "deep" | "diff"
+            "rust" | "python" | "js" | "go" | "java" | "csharp" | "ci" | "deep" | "diff"
         );
     }
     RULES.iter().any(|r| r.id == key)

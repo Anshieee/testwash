@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.0] - 2026-12-26
+
+### Added
+
+- **Java analyzer (`src/analyzer/java.rs`, closes #1):** powered by `tree-sitter-java = "0.23"`, adding `java/deleted-test` (`@Test`, `@ParameterizedTest`, `@RepeatedTest`, `@TestFactory`, `@TestTemplate`), `java/added-skip` (`@Disabled`, `@Ignore`), and `java/assertion-weakened` (JUnit/AssertJ/Hamcrest assertions with expected-value update matching and self-comparison/literal decoy rejection).
+- **C# / .NET analyzer (`src/analyzer/csharp.rs`, closes #3):** powered by `tree-sitter-c-sharp = "=0.23.1"` (ABI 14 compatible with `tree-sitter 0.24`), adding `csharp/deleted-test` (`[Fact]`, `[Theory]`, `[Test]`, `[TestCase]`, `[TestMethod]`), `csharp/added-skip` (`Skip = ...`, `[Ignore]`, `Assert.Ignore`), and `csharp/assertion-weakened` (xUnit/NUnit/MSTest assertions with expected-value update matching and self-comparison/literal decoy rejection).
+- **Config & deep-check wiring:** added `[languages] java` and `[languages] csharp` toggles, `java/*` and `csharp/*` wildcard selectors, `fast`-profile inclusion, and Java/C# tautology patterns in `src/lib.rs`.
+
 ## [0.13.0] - 2026-12-26
 
 ### Added

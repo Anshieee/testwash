@@ -129,6 +129,42 @@ pub const RULES: &[RuleMeta] = &[
         default_severity: Severity::Error,
     },
     RuleMeta {
+        id: "java/deleted-test",
+        name: "JavaDeletedTest",
+        short_description: "Java JUnit test method (@Test / @ParameterizedTest) was deleted",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
+        id: "java/added-skip",
+        name: "JavaAddedSkip",
+        short_description: "Java JUnit skip annotation (@Disabled / @Ignore) was added",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
+        id: "java/assertion-weakened",
+        name: "JavaAssertionWeakened",
+        short_description: "Java JUnit assertion (assertEquals / assertNotEquals / assertThat / etc.) was removed",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
+        id: "csharp/deleted-test",
+        name: "CSharpDeletedTest",
+        short_description: "C# test method ([Fact] / [Theory] / [Test] / [TestMethod]) was deleted",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
+        id: "csharp/added-skip",
+        name: "CSharpAddedSkip",
+        short_description: "C# test skip (Skip = ... / [Ignore] / Assert.Ignore) was added",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
+        id: "csharp/assertion-weakened",
+        name: "CSharpAssertionWeakened",
+        short_description: "C# test assertion (Assert.Equal / Assert.NotEqual / Assert.AreEqual / etc.) was removed",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
         id: "ci/workflow-weakened",
         name: "CiWorkflowWeakened",
         short_description: "GitHub Actions workflow added continue-on-error: true or || true",

@@ -105,6 +105,13 @@ fn is_tautology_line(content: &str) -> bool {
             | "assert.True(t,true)"
             | "require.True(t,true)"
             | "assert.Equal(t,1,1)"
+            | "assertTrue(true)"
+            | "Assertions.assertTrue(true)"
+            | "Assert.assertTrue(true)"
+            | "assertEquals(1,1)"
+            | "Assert.True(true)"
+            | "Assert.Equal(1,1)"
+            | "Assert.IsTrue(true)"
     ) || {
         // Check self-comparison like `assert_eq!(x, x)`
         if let Some(inner) = t
@@ -174,7 +181,7 @@ fn is_empty_test_body_line(
             }
             false
         }
-        Language::Yaml => false,
+        Language::Java | Language::CSharp | Language::Yaml => false,
     }
 }
 

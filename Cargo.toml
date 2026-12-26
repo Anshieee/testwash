@@ -1,6 +1,6 @@
 [package]
 name = "testwash"
-version = "0.13.0"
+version = "0.14.0"
 edition = "2021"
 description = "Fast, zero-LLM, cross-language test-weakening CI gate using tree-sitter"
 license = "MIT"
@@ -20,7 +20,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.8"
 tree-sitter = "0.24"
+tree-sitter-c-sharp = "=0.23.1"
 tree-sitter-go = "0.23"
+tree-sitter-java = "0.23"
 tree-sitter-javascript = "0.23"
 tree-sitter-python = "0.23"
 tree-sitter-rust = "0.23"
