@@ -28,6 +28,12 @@ cargo install --git https://github.com/Echolonius/testwash.git
 ### Run
 
 ```bash
+# Try it immediately with the built-in offline demo (no git repo needed)
+testwash --demo
+
+# Generate a standalone, offline HTML report (zero JS, strict CSP)
+testwash --demo --format html --output report.html
+
 # Scan a PR diff via git revisions
 testwash --base origin/main --head HEAD
 
@@ -113,6 +119,7 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
 - `--format text` (default): human-readable CI log output
 - `--format json`: structured JSON report with `version`, `summary`, and `findings`
 - `--format sarif`: SARIF v2.1.0 (`$schema`: `json.schemastore.org/sarif-2.1.0.json`, `uriBaseId: %SRCROOT%`)
+- `--format html`: standalone offline HTML report (no scripts, no network requests, strict CSP `default-src 'none'`)
 
 ## Customization & Thresholds (`testwash.toml`)
 

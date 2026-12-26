@@ -1,5 +1,6 @@
 pub mod analyzer;
 pub mod config;
+pub mod demo;
 pub mod diff;
 pub mod model;
 pub mod output;

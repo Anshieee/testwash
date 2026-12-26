@@ -7,6 +7,7 @@ use anyhow::{bail, Context, Result};
 use clap::{Parser, ValueEnum};
 use testwash::analyze_diff_with_config;
 use testwash::config::{is_valid_rule_selector, Config, FailOn, RuleMode, DEFAULT_CONFIG_TEMPLATE};
+use testwash::demo::DEMO_DIFF;
 use testwash::output::{render, OutputFormat};
 use testwash::rules::RULES;
 
@@ -17,6 +18,7 @@ enum FormatArg {
     Text,
     Json,
     Sarif,
+    Html,
 }
 
 impl From<FormatArg> for OutputFormat {
@@ -25,6 +27,7 @@ impl From<FormatArg> for OutputFormat {
             FormatArg::Text => Self::Text,
             FormatArg::Json => Self::Json,
             FormatArg::Sarif => Self::Sarif,
+            FormatArg::Html => Self::Html,
         }
     }
 }
@@ -116,6 +119,10 @@ struct Cli {
     /// Print a commented starter testwash.toml config to stdout, then exit
     #[arg(long)]
     print_default_config: bool,
+
+    /// Run an offline built-in demo diff (Rust, Python, TS + one clean fix)
+    #[arg(long)]
+    demo: bool,
 }
 
 fn load_and_merge_config(cli: &Cli) -> Result<Config> {
@@ -315,7 +322,11 @@ fn run() -> Result<u8> {
         return Ok(0);
     }
 
-    let diff_text = read_diff_input(&cli)?;
+    let diff_text = if cli.demo {
+        DEMO_DIFF.to_string()
+    } else {
+        read_diff_input(&cli)?
+    };
     let report = analyze_diff_with_config(&diff_text, &cfg)?;
     let rendered = render(&report, cli.format.into())?;
 

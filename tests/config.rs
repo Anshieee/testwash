@@ -241,3 +241,54 @@ fn cli_atomic_output_flag_writes_file() {
     let val: serde_json::Value = serde_json::from_str(&written).unwrap();
     assert_eq!(val["version"], "2.1.0");
 }
+
+#[test]
+fn cli_demo_and_html_report_are_offline_and_safe() {
+    let dir = tempdir().unwrap();
+    let html_path = dir.path().join("demo.html");
+
+    Command::cargo_bin("testwash")
+        .unwrap()
+        .args([
+            "--demo",
+            "--no-config",
+            "--format",
+            "html",
+            "--output",
+            html_path.to_str().unwrap(),
+        ])
+        .assert()
+        .code(1);
+
+    let html = fs::read_to_string(&html_path).unwrap();
+    assert!(html.contains("Content-Security-Policy"));
+    assert!(html.contains("default-src 'none'"));
+    assert!(html.contains("rust/added-ignore"));
+    assert!(html.contains("python/added-conditional-skip"));
+    assert!(html.contains("js/added-skip"));
+    // Honest fix in src/math.rs must NOT be flagged
+    assert!(!html.contains("src/math.rs"));
+
+    // Verify HTML escaping prevents injected script tags
+    let xss_diff = r#"diff --git a/tests/test_xss.py b/tests/test_xss.py
+index 1111111..2222222 100644
+--- a/tests/test_xss.py
++++ b/tests/test_xss.py
+@@ -1,3 +1,4 @@
++@pytest.mark.skip(reason="<script>alert(1)</script>")
+ def test_safe():
+     assert True
+"#;
+    let out = Command::cargo_bin("testwash")
+        .unwrap()
+        .args(["--no-config", "--format", "html"])
+        .write_stdin(xss_diff)
+        .assert()
+        .code(1)
+        .get_output()
+        .stdout
+        .clone();
+    let xss_html = String::from_utf8(out).unwrap();
+    assert!(!xss_html.contains("<script>alert(1)</script>"));
+    assert!(xss_html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+}
