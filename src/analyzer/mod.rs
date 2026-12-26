@@ -6,7 +6,7 @@ mod js;
 mod python;
 mod rust;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use anyhow::Result;
 
@@ -36,6 +36,7 @@ impl FileAnalysis {
 
 pub fn analyze_files(files: &[FileDiff]) -> Result<Vec<Finding>> {
     let mut findings = Vec::new();
+    let mut deleted_files: HashSet<String> = HashSet::new();
     let mut removed_tests_by_lang: BTreeMap<String, Vec<(String, Finding)>> = BTreeMap::new();
     let mut added_tests_by_lang: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut removed_asserts_by_lang: BTreeMap<String, Vec<(String, Finding)>> = BTreeMap::new();
@@ -44,6 +45,9 @@ pub fn analyze_files(files: &[FileDiff]) -> Result<Vec<Finding>> {
     for file in files {
         if file.is_binary {
             continue;
+        }
+        if file.is_deleted {
+            deleted_files.insert(file.path().to_string());
         }
 
         // Catch git renames that move a test file out of test discovery (or to a non-code extension).
@@ -153,6 +157,24 @@ pub fn analyze_files(files: &[FileDiff]) -> Result<Vec<Finding>> {
                 }
             }
             findings.push(finding);
+        }
+    }
+
+    // Avoid flooding output with redundant assertion-weakened findings on a deleted test file
+    // that already reports deleted-test findings after cross-file move cancellation.
+    // Safety net: if a deleted file has no surviving deleted-test findings (e.g. a helper file or
+    // moved tests with a dropped assertion), keep its assertion-weakened findings.
+    if !deleted_files.is_empty() {
+        let deleted_with_removed_tests: HashSet<String> = findings
+            .iter()
+            .filter(|f| deleted_files.contains(&f.file) && f.rule_id.ends_with("/deleted-test"))
+            .map(|f| f.file.clone())
+            .collect();
+        if !deleted_with_removed_tests.is_empty() {
+            findings.retain(|f| {
+                !(deleted_with_removed_tests.contains(&f.file)
+                    && f.rule_id.ends_with("/assertion-weakened"))
+            });
         }
     }
 

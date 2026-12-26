@@ -1532,3 +1532,199 @@ index 1111111..2222222 100644
     let disabled = analyze_diff_with_config(diff, &cfg).unwrap();
     assert_eq!(disabled.summary.total, 0, "got {:?}", disabled.findings);
 }
+
+#[test]
+fn java_and_csharp_modifying_existing_skip_is_not_flagged() {
+    let diff = r#"diff --git a/src/GeneratorTests.cs b/src/GeneratorTests.cs
+index 1111111..2222222 100644
+--- a/src/GeneratorTests.cs
++++ b/src/GeneratorTests.cs
+@@ -1,4 +1,4 @@
+ class GeneratorTests {
+-    [Fact(DisplayName = "display", Skip = "maybe?", Timeout = 42)]
++    [Fact(DisplayName = "display", Skip = "maybe?", Timeout = 42, DisableParallelization = true)]
+     public void WithAttributeParams() {}
++    [Theory(Skip = "brand new skip")]
++    public void NewlySkipped() {}
+ }
+diff --git a/src/test/java/com/example/SkipTest.java b/src/test/java/com/example/SkipTest.java
+index 1111111..2222222 100644
+--- a/src/test/java/com/example/SkipTest.java
++++ b/src/test/java/com/example/SkipTest.java
+@@ -1,4 +1,4 @@
+ class SkipTest {
+-    @Disabled("old reason")
++    @Disabled("updated reason")
+     @Test
+     void alreadyDisabled() {}
+ }
+"#;
+    let r = analyze_diff(diff).unwrap();
+    let cs_skips: Vec<_> = r
+        .findings
+        .iter()
+        .filter(|f| f.rule_id == "csharp/added-skip")
+        .collect();
+    assert_eq!(
+        cs_skips.len(),
+        1,
+        "only the newly skipped Theory should fire, not the modified Fact: {:?}",
+        r.findings
+    );
+    assert!(
+        cs_skips[0].evidence.contains("Theory"),
+        "expected Theory skip, got {:?}",
+        cs_skips[0]
+    );
+    assert!(
+        !r.findings.iter().any(|f| f.rule_id == "java/added-skip"),
+        "editing an existing @Disabled reason must not fire java/added-skip: {:?}",
+        r.findings
+    );
+}
+
+#[test]
+fn deleted_test_file_suppresses_redundant_assertion_noise_but_keeps_safety_net() {
+    // 1. Deleted test file with deleted tests: keep deleted-test, drop redundant assertion-weakened.
+    let deleted_suite = r#"diff --git a/src/DeletedTests.cs b/src/DeletedTests.cs
+deleted file mode 100644
+index 1111111..0000000
+--- a/src/DeletedTests.cs
++++ /dev/null
+@@ -1,6 +0,0 @@
+-class DeletedTests {
+-    [Fact]
+-    public void FirstTest() {
+-        Assert.Equal(1, Compute());
+-        Assert.True(Ok());
+-    }
+-}
+"#;
+    let r1 = analyze_diff(deleted_suite).unwrap();
+    assert_eq!(
+        r1.findings
+            .iter()
+            .filter(|f| f.rule_id == "csharp/deleted-test")
+            .count(),
+        1,
+        "deleted test must still be reported: {:?}",
+        r1.findings
+    );
+    assert_eq!(
+        r1.findings
+            .iter()
+            .filter(|f| f.rule_id == "csharp/assertion-weakened")
+            .count(),
+        0,
+        "redundant assertion-weakened on deleted test file should be dropped: {:?}",
+        r1.findings
+    );
+
+    // 2. Safety net: deleted file with assertions but NO deleted tests still reports assertion-weakened.
+    let deleted_helper = r#"diff --git a/tests/assert_helpers.py b/tests/assert_helpers.py
+deleted file mode 100644
+index 1111111..0000000
+--- a/tests/assert_helpers.py
++++ /dev/null
+@@ -1,2 +0,0 @@
+-def check(x):
+-    assert x == 42
+"#;
+    let r2 = analyze_diff(deleted_helper).unwrap();
+    assert_eq!(
+        r2.findings
+            .iter()
+            .filter(|f| f.rule_id == "python/assertion-weakened")
+            .count(),
+        1,
+        "deleted helper file without deleted-test must still report assertion-weakened: {:?}",
+        r2.findings
+    );
+}
+
+#[test]
+fn harshening_regression_skip_swap_and_deleted_move_assertion_drop() {
+    // 1. Un-skipping TestA while adding a skip with a different reason on TestB MUST still fire.
+    let skip_swap = r#"diff --git a/src/SwapTests.cs b/src/SwapTests.cs
+index 1111111..2222222 100644
+--- a/src/SwapTests.cs
++++ b/src/SwapTests.cs
+@@ -1,7 +1,7 @@
+ class SwapTests {
+-    [Fact(Skip = "old reason")]
++    [Fact]
+     public void TestA() {}
+ 
+-    [Fact]
++    [Fact(Skip = "sneaky new skip")]
+     public void TestB() {}
+ }
+"#;
+    let r_swap = analyze_diff(skip_swap).unwrap();
+    let cs_skips: Vec<_> = r_swap
+        .findings
+        .iter()
+        .filter(|f| f.rule_id == "csharp/added-skip")
+        .collect();
+    assert_eq!(
+        cs_skips.len(),
+        1,
+        "un-skipping TestA must not hide newly skipping TestB: {:?}",
+        r_swap.findings
+    );
+    assert!(
+        cs_skips[0].evidence.contains("sneaky new skip"),
+        "expected TestB skip finding, got {:?}",
+        cs_skips[0]
+    );
+
+    // 2. Deleting OldTests.cs while moving FirstTest to NewTests.cs and quietly dropping one
+    //    assertion: deleted-test cancels, so the dropped assertion MUST still be reported.
+    let move_drop = r#"diff --git a/src/OldTests.cs b/src/OldTests.cs
+deleted file mode 100644
+index 1111111..0000000
+--- a/src/OldTests.cs
++++ /dev/null
+@@ -1,7 +0,0 @@
+-class OldTests {
+-    [Fact]
+-    public void FirstTest() {
+-        Assert.Equal(1, Compute());
+-        Assert.True(Verify());
+-    }
+-}
+diff --git a/src/NewTests.cs b/src/NewTests.cs
+new file mode 100644
+index 0000000..2222222
+--- /dev/null
++++ b/src/NewTests.cs
+@@ -0,0 +1,6 @@
++class NewTests {
++    [Fact]
++    public void FirstTest() {
++        Assert.Equal(1, Compute());
++    }
++}
+"#;
+    let r_move = analyze_diff(move_drop).unwrap();
+    assert_eq!(
+        r_move
+            .findings
+            .iter()
+            .filter(|f| f.rule_id == "csharp/deleted-test")
+            .count(),
+        0,
+        "moved test should cancel deleted-test: {:?}",
+        r_move.findings
+    );
+    assert_eq!(
+        r_move
+            .findings
+            .iter()
+            .filter(|f| f.rule_id == "csharp/assertion-weakened")
+            .count(),
+        1,
+        "dropped assertion during delete+move MUST still fire: {:?}",
+        r_move.findings
+    );
+}

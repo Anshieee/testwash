@@ -246,7 +246,7 @@ fn extract_side_items(
                             skips.push(JavaItem {
                                 line: line_no,
                                 evidence: norm.clone(),
-                                key: norm,
+                                key: annotation_simple_name(&norm).to_string(),
                             });
                         }
                         continue;

@@ -65,6 +65,39 @@ fn is_skip_attr(raw: &str) -> bool {
     false
 }
 
+fn extract_skip_arg(raw: &str) -> String {
+    let Some((_, rest)) = raw.split_once('(') else {
+        return String::new();
+    };
+    let rest = rest
+        .rsplit_once(')')
+        .map(|(inner, _)| inner)
+        .unwrap_or(rest);
+    let mut depth = 0usize;
+    let mut start = 0usize;
+    let mut parts = Vec::new();
+    for (idx, ch) in rest.char_indices() {
+        match ch {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                parts.push(&rest[start..idx]);
+                start = idx + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&rest[start..]);
+    for part in parts {
+        let p = part.trim();
+        let compact = p.replace(' ', "");
+        if compact.starts_with("Skip=") || compact.starts_with("Skip:=") {
+            return compact;
+        }
+    }
+    String::new()
+}
+
 fn is_skip_call(callee: &str) -> bool {
     matches!(callee, "Assert.Ignore") || callee.ends_with(".Assert.Ignore")
 }
@@ -261,10 +294,12 @@ fn extract_side_items(
                         if let Some(line_no) =
                             touches_changed(start_row, end_row, line_map, row_offset)
                         {
+                            let skip_key =
+                                format!("{}::{}", attr_simple_name(&norm), extract_skip_arg(&norm));
                             skips.push(CsItem {
                                 line: line_no,
                                 evidence: format!("[{norm}]"),
-                                key: norm,
+                                key: skip_key,
                             });
                         }
                         continue;
@@ -284,7 +319,7 @@ fn extract_side_items(
                                 skips.push(CsItem {
                                     line: line_no,
                                     evidence: norm.clone(),
-                                    key: norm,
+                                    key: callee,
                                 });
                                 continue;
                             }

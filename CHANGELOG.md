@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.1] - 2026-12-26
+
+### Fixed
+
+- **Deleted test file noise reduction (`src/analyzer/mod.rs`):** when a file is completely deleted (`is_deleted`) and already reports surviving `*/deleted-test` findings after cross-file move cancellation, redundant `*/assertion-weakened` findings from that same file are dropped across all 6 languages. Safety net preserved: deleted files with no surviving `deleted-test` findings (e.g., deleted assertion helpers or moved tests that quietly dropped an assertion) still report `*/assertion-weakened`.
+- **C# & Java skip-edit cancellation (`src/analyzer/csharp.rs`, `src/analyzer/java.rs`):** editing an unrelated parameter on an already-skipped C# attribute (e.g. adding `DisableParallelization = true` to `[Fact(..., Skip = "maybe?")]`, caught against `xunit/xunit#3598`) or updating an existing Java `@Disabled(...)` reason no longer triggers a false-positive `added-skip`. C# skip cancellation keys on `(attribute_name, Skip=...)` so un-skipping one test cannot silently hide newly skipping another test with a different reason.
+- **Regression & harshening tests (`tests/rigor.rs`):** added `java_and_csharp_modifying_existing_skip_is_not_flagged`, `deleted_test_file_suppresses_redundant_assertion_noise_but_keeps_safety_net`, and `harshening_regression_skip_swap_and_deleted_move_assertion_drop`.
+
 ## [0.14.0] - 2026-12-26
 
 ### Added
