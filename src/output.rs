@@ -11,6 +11,7 @@ pub enum OutputFormat {
     Sarif,
     Html,
     Markdown,
+    Hook,
 }
 
 pub fn render(report: &Report, format: OutputFormat) -> Result<String> {
@@ -20,7 +21,56 @@ pub fn render(report: &Report, format: OutputFormat) -> Result<String> {
         OutputFormat::Sarif => Ok(serde_json::to_string_pretty(&render_sarif(report))?),
         OutputFormat::Html => Ok(render_html(report)),
         OutputFormat::Markdown => Ok(render_markdown(report)),
+        OutputFormat::Hook => render_hook(report, report.summary.total > 0),
     }
+}
+
+/// Render a compact, single-line JSON decision payload designed for AI coding agent hooks.
+/// `blocked` should match the process exit decision (`false` -> exit 0, `true` -> exit 1).
+pub fn render_hook(report: &Report, blocked: bool) -> Result<String> {
+    let decision = if blocked { "block" } else { "allow" };
+    let note = format_counts_note(report.summary.suppressed, report.summary.baselined, false);
+    let summary = if report.findings.is_empty() {
+        format!(
+            "testwash: clean (0 findings across {} file(s)){note}",
+            report.summary.files_scanned
+        )
+    } else if blocked {
+        format!(
+            "testwash: blocked — {} finding(s) ({} error(s), {} warning(s)){note}. Fix weakened, skipped, or deleted tests before continuing.",
+            report.summary.total, report.summary.errors, report.summary.warnings
+        )
+    } else {
+        format!(
+            "testwash: allowed — {} finding(s) ({} error(s), {} warning(s)) within configured threshold{note}",
+            report.summary.total, report.summary.errors, report.summary.warnings
+        )
+    };
+    let findings: Vec<Value> = report
+        .findings
+        .iter()
+        .map(|f| {
+            json!({
+                "rule_id": f.rule_id,
+                "severity": f.severity.as_str(),
+                "file": f.file,
+                "line": f.line,
+                "message": f.message,
+            })
+        })
+        .collect();
+    let payload = json!({
+        "decision": decision,
+        "summary": summary,
+        "errors": report.summary.errors,
+        "warnings": report.summary.warnings,
+        "suppressed": report.summary.suppressed,
+        "baselined": report.summary.baselined,
+        "findings": findings,
+    });
+    let mut out = serde_json::to_string(&payload)?;
+    out.push('\n');
+    Ok(out)
 }
 
 fn escape_md_cell(s: &str) -> String {

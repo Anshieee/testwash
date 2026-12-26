@@ -30,6 +30,9 @@ Run these commands from a fresh clone or release download to confirm `testwash` 
 ```bash
 # Compare the downloaded archive against the published SHA256 checksums
 sha256sum -c SHA256SUMS.txt
+
+# Verify the binary was built directly by GitHub Actions in Echolonius/testwash
+gh attestation verify testwash-linux-x86_64.tar.gz --owner Echolonius
 ```
 On Windows PowerShell:
 ```powershell
@@ -59,7 +62,7 @@ cargo run -- --print-default-config
 - **Baseline / ratchet matching (deterministic, line-number independent):** [`src/baseline.rs`](src/baseline.rs)
 - **Rule catalog (24 rules across 4 languages + CI YAML + deep + rename detection):** [`src/rules.rs`](src/rules.rs)
 - **Language analyzers:** [`rust.rs`](src/analyzer/rust.rs), [`python.rs`](src/analyzer/python.rs), [`js.rs`](src/analyzer/js.rs), [`go.rs`](src/analyzer/go.rs), [`ci.rs`](src/analyzer/ci.rs)
-- **Output renderers (`text`, `json`, `sarif`, `html`, `markdown`):** [`src/output.rs`](src/output.rs)
+- **Output renderers (`text`, `json`, `sarif`, `html`, `markdown`, `hook`):** [`src/output.rs`](src/output.rs)
 - **Built-in offline demo diff:** [`src/demo.rs`](src/demo.rs)
 
 ---

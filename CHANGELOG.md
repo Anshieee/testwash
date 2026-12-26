@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] - 2026-12-26
+
+### Added
+
+- **Agent-hook output format (`--format hook`):** emits a compact, single-line JSON decision payload (`decision: "allow" | "block"`, `summary`, counts, and slim `findings` without verbose `evidence`) whose `decision` always matches the configured exit code (`0`/`1`).
+- **Signed build provenance attestations (`actions/attest-build-provenance@v2`):** every release archive and `SHA256SUMS.txt` can now be verified directly via `gh attestation verify <archive> --owner Echolonius`.
+
 ## [0.7.0] - 2026-12-26
 
 ### Added

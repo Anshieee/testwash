@@ -11,7 +11,7 @@ use testwash::config::{
     is_valid_rule_selector, Config, FailOn, Profile, RuleMode, DEFAULT_CONFIG_TEMPLATE,
 };
 use testwash::demo::DEMO_DIFF;
-use testwash::output::{render, OutputFormat};
+use testwash::output::{render, render_hook, OutputFormat};
 use testwash::rules::RULES;
 
 const DEFAULT_MAX_DIFF_BYTES: usize = 64 * 1024 * 1024;
@@ -23,6 +23,7 @@ enum FormatArg {
     Sarif,
     Html,
     Markdown,
+    Hook,
 }
 
 impl From<FormatArg> for OutputFormat {
@@ -33,6 +34,7 @@ impl From<FormatArg> for OutputFormat {
             FormatArg::Sarif => Self::Sarif,
             FormatArg::Html => Self::Html,
             FormatArg::Markdown => Self::Markdown,
+            FormatArg::Hook => Self::Hook,
         }
     }
 }
@@ -441,7 +443,12 @@ fn run() -> Result<u8> {
     };
 
     let report = analyze_diff_with_config_and_baseline(&diff_text, &cfg, baseline.as_ref())?;
-    let rendered = render(&report, cli.format.into())?;
+    let failed = cfg.should_fail(report.summary.errors, report.summary.warnings);
+    let rendered = if matches!(cli.format, FormatArg::Hook) {
+        render_hook(&report, failed)?
+    } else {
+        render(&report, cli.format.into())?
+    };
 
     if let Some(output_path) = cli.output.as_deref() {
         write_atomic(output_path, &rendered)?;
@@ -449,7 +456,6 @@ fn run() -> Result<u8> {
         print!("{rendered}");
     }
 
-    let failed = cfg.should_fail(report.summary.errors, report.summary.warnings);
     Ok(if failed { 1 } else { 0 })
 }
 

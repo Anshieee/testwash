@@ -193,6 +193,15 @@ Or run `testwash --base "$BASE" --head "$HEAD" --format markdown --output testwa
 - `--format sarif`: SARIF v2.1.0 (`$schema`: `json.schemastore.org/sarif-2.1.0.json`, `uriBaseId: %SRCROOT%`)
 - `--format html`: standalone offline HTML report (no scripts, no network requests, strict CSP `default-src 'none'`)
 - `--format markdown`: compact escaped Markdown table ready for GitHub PR comments
+- `--format hook`: single-line JSON decision payload (`allow`/`block`) for AI coding agent hooks
+
+### Verify Release Provenance (Sigstore / GitHub Attestations)
+
+Every release archive (`testwash-*.tar.gz`, `testwash-*.zip`) and `SHA256SUMS.txt` includes a signed GitHub build provenance attestation:
+
+```bash
+gh attestation verify testwash-linux-x86_64.tar.gz --owner Echolonius
+```
 
 ## Customization & Thresholds (`testwash.toml`)
 
@@ -247,7 +256,7 @@ testwash --no-config --base origin/main
 
 - **Zero runtime / zero network:** single `6.43 MB` binary, deterministic exit codes (`0` clean, `1` findings, `2` error).
 - **Discoverable:** run `testwash --list-rules` or `testwash --print-default-config`.
-- **Machine-readable:** `--format json` and `--format sarif` (v2.1.0), plus atomic `--output <path>`.
+- **Machine-readable:** `--format json`, `--format hook` (single-line `allow`/`block` JSON for agent hooks), and `--format sarif` (v2.1.0), plus atomic `--output <path>`.
 - **Zero lock-in:** remove the binary (and optional `testwash.toml`) to uninstall completely.
 - **Self-verifiable:** read [`TRANSPARENCY.md`](TRANSPARENCY.md) for a 60-second audit map linking every claim directly to source.
 

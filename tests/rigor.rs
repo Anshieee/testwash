@@ -641,3 +641,60 @@ index 1111111..2222222 100644\n\
         .assert()
         .code(2);
 }
+
+#[test]
+fn cli_hook_format_is_single_line_and_matches_exit_decision() {
+    let warn_only_diff = r#"diff --git a/tests/warn_test.rs b/tests/warn_test.rs
+index 1111111..2222222 100644
+--- a/tests/warn_test.rs
++++ b/tests/warn_test.rs
+@@ -1,2 +1,3 @@
++#[allow(dead_code)]
+ fn helper() {}
+"#;
+
+    // Default (fail-on warning) -> exit 1, decision = "block", single line
+    let blocked_out = Command::cargo_bin("testwash")
+        .unwrap()
+        .args(["--format", "hook"])
+        .write_stdin(warn_only_diff)
+        .assert()
+        .code(1)
+        .get_output()
+        .stdout
+        .clone();
+    let blocked_str = String::from_utf8(blocked_out).unwrap();
+    assert_eq!(blocked_str.trim().lines().count(), 1);
+    let blocked: serde_json::Value = serde_json::from_str(&blocked_str).unwrap();
+    assert_eq!(blocked["decision"], "block");
+    assert_eq!(blocked["warnings"], 1);
+    assert!(blocked["findings"][0].get("evidence").is_none());
+
+    // --fail-on error -> exit 0, decision = "allow"
+    let allowed_out = Command::cargo_bin("testwash")
+        .unwrap()
+        .args(["--format", "hook", "--fail-on", "error"])
+        .write_stdin(warn_only_diff)
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let allowed: serde_json::Value = serde_json::from_slice(&allowed_out).unwrap();
+    assert_eq!(allowed["decision"], "allow");
+    assert_eq!(allowed["warnings"], 1);
+
+    // Clean diff -> exit 0, decision = "allow", 0 findings
+    let clean_out = Command::cargo_bin("testwash")
+        .unwrap()
+        .args(["--format", "hook"])
+        .write_stdin("")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let clean: serde_json::Value = serde_json::from_slice(&clean_out).unwrap();
+    assert_eq!(clean["decision"], "allow");
+    assert_eq!(clean["findings"].as_array().unwrap().len(), 0);
+}
