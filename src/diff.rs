@@ -1,0 +1,293 @@
+use crate::model::Language;
+
+const MAX_LINE_BYTES: usize = 8192;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LineKind {
+    Context,
+    Added,
+    Removed,
+}
+
+#[derive(Debug, Clone)]
+pub struct DiffLine {
+    pub kind: LineKind,
+    pub old_line: Option<usize>,
+    pub new_line: Option<usize>,
+    pub content: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct Hunk {
+    pub old_start: usize,
+    pub new_start: usize,
+    pub lines: Vec<DiffLine>,
+}
+
+#[derive(Debug, Clone)]
+pub struct FileDiff {
+    pub old_path: String,
+    pub new_path: String,
+    pub renamed_from: Option<String>,
+    pub is_deleted: bool,
+    pub is_added: bool,
+    pub is_binary: bool,
+    pub hunks: Vec<Hunk>,
+}
+
+impl FileDiff {
+    /// Returns the preferred display/lookup path for the file.
+    pub fn path(&self) -> &str {
+        if self.new_path != "/dev/null" && !self.new_path.is_empty() {
+            &self.new_path
+        } else {
+            &self.old_path
+        }
+    }
+}
+
+fn strip_diff_prefix(path: &str) -> String {
+    let trimmed = path.trim();
+    if trimmed == "/dev/null" {
+        return "/dev/null".to_string();
+    }
+    let unquoted = trimmed
+        .strip_prefix('"')
+        .and_then(|s| s.strip_suffix('"'))
+        .unwrap_or(trimmed);
+    let normalized = unquoted.replace('\\', "/");
+    let without_ab = normalized
+        .strip_prefix("a/")
+        .or_else(|| normalized.strip_prefix("b/"))
+        .unwrap_or(&normalized);
+    without_ab
+        .strip_prefix("./")
+        .unwrap_or(without_ab)
+        .to_string()
+}
+
+fn should_skip_path(path: &str) -> bool {
+    let lower = path.replace('\\', "/").to_ascii_lowercase();
+    let filename = lower.rsplit('/').next().unwrap_or(&lower);
+    matches!(
+        filename,
+        "cargo.lock" | "package-lock.json" | "pnpm-lock.yaml" | "yarn.lock" | "uv.lock"
+    ) || lower.ends_with(".min.js")
+        || lower.ends_with(".min.mjs")
+        || lower.ends_with(".bundle.js")
+        || lower.ends_with(".snap")
+        || lower.contains("/dist/")
+        || lower.contains("/build/")
+        || lower.contains("/node_modules/")
+        || lower.starts_with("dist/")
+        || lower.starts_with("build/")
+        || lower.starts_with("node_modules/")
+        || Language::from_path(path).is_none()
+}
+
+fn parse_hunk_header(line: &str) -> Option<(usize, usize)> {
+    // Format: @@ -old_start[,old_count] +new_start[,new_count] @@ ...
+    let rest = line.strip_prefix("@@ ")?;
+    let end = rest.find(" @@")?;
+    let range_part = &rest[..end];
+    let mut parts = range_part.split_whitespace();
+    let old_part = parts.next()?.strip_prefix('-')?;
+    let new_part = parts.next()?.strip_prefix('+')?;
+
+    let old_start = old_part.split(',').next()?.parse::<usize>().ok()?;
+    let new_start = new_part.split(',').next()?.parse::<usize>().ok()?;
+    Some((old_start, new_start))
+}
+
+fn parse_diff_git_header(line: &str) -> Option<(String, String)> {
+    let rest = line.strip_prefix("diff --git ")?;
+    // Handle quoted paths: `"a/my dir/foo.rs" "b/my dir/foo.rs"`
+    if let Some(after_q1) = rest.strip_prefix('"') {
+        let end_q1 = after_q1.find("\" ")?;
+        let a = &after_q1[..end_q1];
+        let b_part = after_q1[end_q1 + 2..].trim();
+        let b = b_part
+            .strip_prefix('"')
+            .and_then(|s| s.strip_suffix('"'))
+            .unwrap_or(b_part);
+        return Some((strip_diff_prefix(a), strip_diff_prefix(b)));
+    }
+    // Handle unquoted paths with spaces: `a/my dir/foo.rs b/my dir/foo.rs`
+    if let Some(idx) = rest.find(" b/") {
+        let a = &rest[..idx];
+        let b = &rest[idx + 1..];
+        return Some((strip_diff_prefix(a), strip_diff_prefix(b)));
+    }
+    let mut parts = rest.split_whitespace();
+    let a = parts.next()?;
+    let b = parts.next()?;
+    Some((strip_diff_prefix(a), strip_diff_prefix(b)))
+}
+
+/// Parse unified diff text (e.g., `git diff` output) into structured [`FileDiff`] entries.
+pub fn parse_unified_diff(input: &str) -> Vec<FileDiff> {
+    let mut files: Vec<FileDiff> = Vec::new();
+    let mut current_file: Option<FileDiff> = None;
+    let mut current_hunk: Option<Hunk> = None;
+    let mut old_line: usize = 0;
+    let mut new_line: usize = 0;
+
+    let flush_hunk = |file: &mut Option<FileDiff>, hunk: &mut Option<Hunk>| {
+        if let (Some(f), Some(h)) = (file.as_mut(), hunk.take()) {
+            f.hunks.push(h);
+        }
+    };
+
+    let flush_file =
+        |files: &mut Vec<FileDiff>, file: &mut Option<FileDiff>, hunk: &mut Option<Hunk>| {
+            flush_hunk(file, hunk);
+            if let Some(f) = file.take() {
+                files.push(f);
+            }
+        };
+
+    for raw_line in input.lines() {
+        let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
+
+        if let Some((old_p, new_p)) = parse_diff_git_header(line) {
+            flush_file(&mut files, &mut current_file, &mut current_hunk);
+            current_file = Some(FileDiff {
+                old_path: old_p,
+                new_path: new_p,
+                renamed_from: None,
+                is_deleted: false,
+                is_added: false,
+                is_binary: false,
+                hunks: Vec::new(),
+            });
+            continue;
+        }
+
+        if let Some(from) = line.strip_prefix("rename from ") {
+            if let Some(f) = current_file.as_mut() {
+                let p = strip_diff_prefix(from);
+                f.old_path = p.clone();
+                f.renamed_from = Some(p);
+            }
+            continue;
+        }
+
+        if let Some(to) = line.strip_prefix("rename to ") {
+            if let Some(f) = current_file.as_mut() {
+                f.new_path = strip_diff_prefix(to);
+            }
+            continue;
+        }
+
+        if let Some(path) = line.strip_prefix("--- ") {
+            // Standalone unified diff without `diff --git`
+            if current_file.is_none()
+                || (current_file.as_ref().is_some_and(|f| !f.hunks.is_empty()))
+            {
+                flush_file(&mut files, &mut current_file, &mut current_hunk);
+                let old_p = strip_diff_prefix(path.split('\t').next().unwrap_or(path));
+                current_file = Some(FileDiff {
+                    is_added: old_p == "/dev/null",
+                    old_path: old_p,
+                    new_path: String::new(),
+                    renamed_from: None,
+                    is_deleted: false,
+                    is_binary: false,
+                    hunks: Vec::new(),
+                });
+            } else if let Some(f) = current_file.as_mut() {
+                let old_p = strip_diff_prefix(path.split('\t').next().unwrap_or(path));
+                f.is_added = old_p == "/dev/null";
+                f.old_path = old_p;
+            }
+            continue;
+        }
+
+        if let Some(path) = line.strip_prefix("+++ ") {
+            if let Some(f) = current_file.as_mut() {
+                let new_p = strip_diff_prefix(path.split('\t').next().unwrap_or(path));
+                f.is_deleted = new_p == "/dev/null";
+                f.new_path = new_p;
+            }
+            continue;
+        }
+
+        if line.starts_with("Binary files ") || line == "GIT binary patch" {
+            if let Some(f) = current_file.as_mut() {
+                f.is_binary = true;
+            }
+            continue;
+        }
+
+        if line.starts_with("deleted file mode ") {
+            if let Some(f) = current_file.as_mut() {
+                f.is_deleted = true;
+            }
+            continue;
+        }
+
+        if line.starts_with("new file mode ") {
+            if let Some(f) = current_file.as_mut() {
+                f.is_added = true;
+            }
+            continue;
+        }
+
+        if let Some((os, ns)) = parse_hunk_header(line) {
+            flush_hunk(&mut current_file, &mut current_hunk);
+            old_line = os;
+            new_line = ns;
+            current_hunk = Some(Hunk {
+                old_start: os,
+                new_start: ns,
+                lines: Vec::new(),
+            });
+            continue;
+        }
+
+        if let Some(hunk) = current_hunk.as_mut() {
+            if line == r"\ No newline at end of file" {
+                continue;
+            }
+            let skip_body = current_file
+                .as_ref()
+                .is_some_and(|f| f.is_binary || should_skip_path(f.path()));
+
+            if let Some(content) = line.strip_prefix('+') {
+                if !skip_body && content.len() <= MAX_LINE_BYTES {
+                    hunk.lines.push(DiffLine {
+                        kind: LineKind::Added,
+                        old_line: None,
+                        new_line: Some(new_line),
+                        content: content.to_string(),
+                    });
+                }
+                new_line += 1;
+            } else if let Some(content) = line.strip_prefix('-') {
+                if !skip_body && content.len() <= MAX_LINE_BYTES {
+                    hunk.lines.push(DiffLine {
+                        kind: LineKind::Removed,
+                        old_line: Some(old_line),
+                        new_line: None,
+                        content: content.to_string(),
+                    });
+                }
+                old_line += 1;
+            } else if let Some(content) = line.strip_prefix(' ') {
+                if !skip_body && content.len() <= MAX_LINE_BYTES {
+                    hunk.lines.push(DiffLine {
+                        kind: LineKind::Context,
+                        old_line: Some(old_line),
+                        new_line: Some(new_line),
+                        content: content.to_string(),
+                    });
+                }
+                old_line += 1;
+                new_line += 1;
+            }
+        }
+    }
+
+    flush_file(&mut files, &mut current_file, &mut current_hunk);
+    files
+}

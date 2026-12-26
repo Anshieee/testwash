@@ -1,0 +1,30 @@
+[package]
+name = "testwash"
+version = "0.1.0"
+edition = "2021"
+description = "Fast, zero-LLM, cross-language test-weakening CI gate using tree-sitter"
+license = "MIT"
+repository = "https://github.com/Echolonius/testwash"
+readme = "README.md"
+keywords = ["ci", "testing", "diff", "sarif", "tree-sitter"]
+categories = ["command-line-utilities", "development-tools::testing"]
+
+[[bin]]
+name = "testwash"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tree-sitter = "0.24"
+tree-sitter-javascript = "0.23"
+tree-sitter-python = "0.23"
+tree-sitter-rust = "0.23"
+tree-sitter-typescript = "0.23"
+
+[dev-dependencies]
+assert_cmd = "2"
+predicates = "3"
+tempfile = "3"

@@ -1,0 +1,104 @@
+# testwash
+
+Fast, zero-LLM, cross-language **test-weakening CI gate** written in Rust with `tree-sitter`.
+
+`testwash` scans a `git diff` (via file, stdin, or `--base`/`--head`) and catches deleted tests, newly skipped tests, lint/type suppressions, and weakened assertions across **Rust**, **Python**, and **TypeScript/JavaScript** — using real AST parsing so string literals, docstrings, comments, and moved/reformatted tests don't trigger false positives.
+
+## 30-Second Quickstart
+
+```bash
+# Build from source
+cargo build --release
+
+# Scan a PR diff via git revisions
+testwash --base origin/main --head HEAD
+
+# Pipe a diff from stdin
+git diff | testwash
+
+# Read from a patch file and emit SARIF v2.1.0
+testwash --format sarif pr.patch > testwash.sarif
+
+# Only fail CI on errors (allow warning-only suppressions)
+testwash --fail-on error --base origin/main --head HEAD
+```
+
+### Exit Codes
+
+| Code | Meaning |
+| ---- | ------- |
+| `0`  | Clean (no findings meeting `--fail-on` threshold) |
+| `1`  | Findings detected |
+| `2`  | Runtime / CLI / I/O / git error |
+
+## Example Output
+
+```text
+ERROR [js/added-skip] src/api.test.ts:10: Added skipped test `it.skip("returns exact status")`
+  it.skip("returns exact status", () => {
+WARN  [js/added-suppression] src/api.test.ts:11: Added suppression comment `// @ts-ignore`
+  // @ts-ignore
+ERROR [js/assertion-weakened] src/api.test.ts:12: expect().toBe weakened to .toBeDefined
+  - expect(res.status).toBe(200)  + expect(res.status).toBeDefined()
+ERROR [rust/added-ignore] src/auth.rs:43: Added #[ignore = "flaky on windows"] attribute skips a test
+  #[ignore = "flaky on windows"]
+ERROR [rust/assertion-weakened] src/auth.rs:45: assert_eq! weakened to assert!
+  - assert_eq!(verify(sig), true)  + assert!(verify(sig).is_ok())
+ERROR [python/added-skip] tests/test_billing.py:18: Added skip decorator `@pytest.mark.skip(reason="waiting on fixture")`
+  @pytest.mark.skip(reason="waiting on fixture")
+WARN  [python/added-suppression] tests/test_billing.py:20: Added suppression comment `# noqa: F841`
+  # noqa: F841
+ERROR [python/assertion-weakened] tests/test_billing.py:20: Assertion weakened from `assert refund_amount == 100` to `assert refund_amount`
+  - assert refund_amount == 100  + assert refund_amount
+
+testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
+```
+
+## Rules
+
+| Rule ID | Severity | What it catches |
+| ------- | -------- | --------------- |
+| `rust/deleted-test` | error | Deleted `#[test]`, `#[tokio::test]`, `#[*::test]`, `#[rstest]` |
+| `rust/added-ignore` | error | Newly added `#[ignore]` / `#[ignore = "..."]` |
+| `rust/added-allow` | warning | Newly added `#[allow(...)]` |
+| `rust/assertion-weakened` | error | `assert_eq!`/`assert_ne!` weakened to `assert!` or removed |
+| `python/deleted-test` | error | Deleted `def test_*` function |
+| `python/added-skip` | error | Newly added `@pytest.mark.skip` / `skipif` / `xfail` / `@unittest.skip*` |
+| `python/added-suppression` | warning | Newly added `# noqa` / `# type: ignore` comment |
+| `python/assertion-weakened` | error | `assert a == b` weakened (e.g. `assert a`, `assert True`) or removed |
+| `js/deleted-test` | error | Deleted `it(...)` / `test(...)` call |
+| `js/added-skip` | error | Newly added `.skip(` / `xtest(` / `xit(` / `xdescribe(` |
+| `js/added-suppression` | warning | Newly added `eslint-disable` / `@ts-ignore` / `@ts-expect-error` comment |
+| `js/assertion-weakened` | error | `expect().toBe`/`.toEqual`/`.toStrictEqual` weakened to `.toBeDefined`/`.toBeTruthy` or removed |
+| `diff/test-file-renamed` | error | Test file renamed out of test discovery (or to a non-code extension) |
+
+## GitHub Action
+
+```yaml
+- uses: actions/checkout@v4
+  with:
+    fetch-depth: 0
+
+- uses: ./path/to/testwash
+  with:
+    format: sarif
+    sarif-file: testwash.sarif
+```
+
+> **Note for Code Scanning:** When findings exist, `testwash` writes the SARIF file and exits `1`. Put `if: always()` on the `github/codeql-action/upload-sarif` step (with `permissions: security-events: write`) so alerts still upload.
+
+## Output Formats
+
+- `--format text` (default): human-readable CI log output
+- `--format json`: structured JSON report with `version`, `summary`, and `findings`
+- `--format sarif`: SARIF v2.1.0 (`$schema`: `json.schemastore.org/sarif-2.1.0.json`, `uriBaseId: %SRCROOT%`)
+
+## Known Limitations (v0.1.0)
+
+- JS/TS variable alias tracking (e.g. `const skipIt = it.skip; skipIt("...", ...)`) is not yet resolved across statements (planned for v0.2).
+- `it.each` → `it.skip.each` emits both `js/added-skip` and `js/deleted-test`.
+- Non-trivial assertion weakenings (e.g. `assert x == 1` → `assert x > 0` or `expect(x).toBe(1)` → `toBeGreaterThan(0)`) are reported as removed assertions rather than paired weakenings.
+
+## License
+
+[MIT](LICENSE)

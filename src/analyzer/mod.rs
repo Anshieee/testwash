@@ -1,0 +1,280 @@
+mod js;
+mod python;
+mod rust;
+
+use std::collections::HashMap;
+
+use anyhow::Result;
+
+use crate::diff::{DiffLine, FileDiff, LineKind};
+use crate::model::{Finding, Language, Severity};
+
+/// Per-file analysis result supporting cross-file cancellation of moved tests and assertions.
+pub struct FileAnalysis {
+    pub findings: Vec<Finding>,
+    pub removed_tests: Vec<(String, Finding)>,
+    pub added_tests: Vec<String>,
+    pub removed_asserts: Vec<(String, Finding)>,
+    pub added_asserts: Vec<String>,
+}
+
+impl FileAnalysis {
+    pub fn empty() -> Self {
+        Self {
+            findings: Vec::new(),
+            removed_tests: Vec::new(),
+            added_tests: Vec::new(),
+            removed_asserts: Vec::new(),
+            added_asserts: Vec::new(),
+        }
+    }
+}
+
+pub fn analyze_files(files: &[FileDiff]) -> Result<Vec<Finding>> {
+    let mut findings = Vec::new();
+    let mut removed_tests_by_lang: HashMap<String, Vec<(String, Finding)>> = HashMap::new();
+    let mut added_tests_by_lang: HashMap<String, Vec<String>> = HashMap::new();
+    let mut removed_asserts_by_lang: HashMap<String, Vec<(String, Finding)>> = HashMap::new();
+    let mut added_asserts_by_lang: HashMap<String, Vec<String>> = HashMap::new();
+
+    for file in files {
+        if file.is_binary {
+            continue;
+        }
+
+        // Catch git renames that move a test file out of test discovery (or to a non-code extension).
+        if let Some(old_path) = file.renamed_from.as_deref() {
+            let new_is_active_test =
+                is_test_path(&file.new_path) && Language::from_path(&file.new_path).is_some();
+            if is_test_path(old_path) && !new_is_active_test {
+                let lang = Language::from_path(old_path)
+                    .or_else(|| Language::from_path(&file.new_path))
+                    .unwrap_or(Language::Python);
+                findings.push(Finding {
+                    rule_id: "diff/test-file-renamed".to_string(),
+                    severity: Severity::Error,
+                    language: lang,
+                    file: file.new_path.clone(),
+                    line: 1,
+                    message: format!(
+                        "Test file `{}` renamed to non-test path `{}`",
+                        old_path, file.new_path
+                    ),
+                    evidence: format!("rename from {old_path} -> {}", file.new_path),
+                });
+            }
+        }
+
+        let Some(lang) = Language::from_path(file.path()) else {
+            continue;
+        };
+
+        let bucket = match lang {
+            Language::Rust => "rust",
+            Language::Python => "python",
+            Language::JavaScript | Language::TypeScript | Language::Tsx => "js",
+        };
+
+        let res = match lang {
+            Language::Rust => rust::analyze(file)?,
+            Language::Python => python::analyze(file)?,
+            Language::JavaScript | Language::TypeScript | Language::Tsx => js::analyze(file, lang)?,
+        };
+
+        findings.extend(res.findings);
+        removed_tests_by_lang
+            .entry(bucket.to_string())
+            .or_default()
+            .extend(res.removed_tests);
+        added_tests_by_lang
+            .entry(bucket.to_string())
+            .or_default()
+            .extend(res.added_tests);
+        removed_asserts_by_lang
+            .entry(bucket.to_string())
+            .or_default()
+            .extend(res.removed_asserts);
+        added_asserts_by_lang
+            .entry(bucket.to_string())
+            .or_default()
+            .extend(res.added_asserts);
+    }
+
+    // Cross-file cancellation so moving a test or assertion from file A -> file B is clean.
+    for (bucket, removed) in removed_tests_by_lang {
+        let added = added_tests_by_lang.remove(&bucket).unwrap_or_default();
+        let mut added_counts: HashMap<String, usize> = HashMap::new();
+        for key in added {
+            *added_counts.entry(key).or_insert(0) += 1;
+        }
+        for (key, finding) in removed {
+            if let Some(count) = added_counts.get_mut(&key) {
+                if *count > 0 {
+                    *count -= 1;
+                    continue;
+                }
+            }
+            findings.push(finding);
+        }
+    }
+
+    for (bucket, removed) in removed_asserts_by_lang {
+        let added = added_asserts_by_lang.remove(&bucket).unwrap_or_default();
+        let mut added_counts: HashMap<String, usize> = HashMap::new();
+        for key in added {
+            *added_counts.entry(key).or_insert(0) += 1;
+        }
+        for (key, finding) in removed {
+            if let Some(count) = added_counts.get_mut(&key) {
+                if *count > 0 {
+                    *count -= 1;
+                    continue;
+                }
+            }
+            findings.push(finding);
+        }
+    }
+
+    Ok(findings)
+}
+
+/// Normalize whitespace for comparing removed vs added code snippets.
+pub fn normalize_ws(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Build one side of a hunk (`Context` + `Removed` for old side, `Context` + `Added` for new side).
+/// Returns `(snippet, line_map)` where `line_map[row] = (1-based line number, is_changed)`.
+pub fn build_hunk_side(
+    lines: &[DiffLine],
+    target: LineKind,
+    dedent: bool,
+) -> (String, Vec<(usize, bool)>) {
+    let selected: Vec<&DiffLine> = lines
+        .iter()
+        .filter(|l| l.kind == LineKind::Context || l.kind == target)
+        .collect();
+
+    let min_indent = if dedent {
+        selected
+            .iter()
+            .filter(|l| !l.content.trim().is_empty())
+            .map(|l| l.content.len() - l.content.trim_start().len())
+            .min()
+            .unwrap_or(0)
+    } else {
+        0
+    };
+
+    let mut snippet = String::new();
+    let mut map = Vec::with_capacity(selected.len());
+    for dl in selected {
+        let slice = if dedent && dl.content.len() >= min_indent && !dl.content.trim().is_empty() {
+            &dl.content[min_indent..]
+        } else {
+            dl.content.as_str()
+        };
+        snippet.push_str(slice);
+        snippet.push('\n');
+        let line_no = if target == LineKind::Added {
+            dl.new_line.unwrap_or(0)
+        } else {
+            dl.old_line.unwrap_or(0)
+        };
+        map.push((line_no, dl.kind == target));
+    }
+
+    (snippet, map)
+}
+
+/// Return true if an AST node's `[start_row..=end_row]` touches at least one changed line.
+/// Returns `Some(first_changed_line_number)` when it does.
+pub fn touches_changed(
+    start_row: usize,
+    end_row: usize,
+    line_map: &[(usize, bool)],
+    row_offset: usize,
+) -> Option<usize> {
+    for row in start_row..=end_row {
+        if row < row_offset {
+            continue;
+        }
+        if let Some(&(line_no, changed)) = line_map.get(row - row_offset) {
+            if changed {
+                return Some(line_no);
+            }
+        }
+    }
+    None
+}
+
+/// Return true if a path looks like a test file (used for renames and suppression gating).
+pub fn is_test_path(path: &str) -> bool {
+    let lower = path.replace('\\', "/").to_ascii_lowercase();
+    let filename = lower.rsplit('/').next().unwrap_or(&lower);
+    lower.contains("/tests/")
+        || lower.contains("/test/")
+        || lower.contains("/__tests__/")
+        || lower.starts_with("tests/")
+        || lower.starts_with("test/")
+        || filename.starts_with("test_")
+        || filename.ends_with("_test.py")
+        || filename.ends_with("_test.rs")
+        || filename.ends_with(".test.ts")
+        || filename.ends_with(".test.tsx")
+        || filename.ends_with(".test.js")
+        || filename.ends_with(".test.jsx")
+        || filename.ends_with(".spec.ts")
+        || filename.ends_with(".spec.tsx")
+        || filename.ends_with(".spec.js")
+        || filename.ends_with(".spec.jsx")
+        || filename == "conftest.py"
+}
+
+/// Return true if any line in the file diff matches `predicate`.
+pub fn file_contains_any<F: Fn(&str) -> bool>(file: &FileDiff, predicate: F) -> bool {
+    file.hunks
+        .iter()
+        .flat_map(|h| h.lines.iter())
+        .any(|l| predicate(&l.content))
+}
+
+/// Remove matching elements from `removed` that also exist in `added` (1-to-1 multiset cancellation).
+pub fn cancel_unchanged<T, K, F>(removed: Vec<T>, added: Vec<T>, key: F) -> (Vec<T>, Vec<T>)
+where
+    K: Eq + std::hash::Hash,
+    F: Fn(&T) -> K,
+{
+    let mut added_counts: HashMap<K, usize> = HashMap::new();
+    for item in &added {
+        *added_counts.entry(key(item)).or_insert(0) += 1;
+    }
+
+    let mut remaining_removed = Vec::new();
+    let mut removed_cancelled: HashMap<K, usize> = HashMap::new();
+    for item in removed {
+        let k = key(&item);
+        if let Some(count) = added_counts.get_mut(&k) {
+            if *count > 0 {
+                *count -= 1;
+                *removed_cancelled.entry(k).or_insert(0) += 1;
+                continue;
+            }
+        }
+        remaining_removed.push(item);
+    }
+
+    let mut remaining_added = Vec::new();
+    for item in added {
+        let k = key(&item);
+        if let Some(count) = removed_cancelled.get_mut(&k) {
+            if *count > 0 {
+                *count -= 1;
+                continue;
+            }
+        }
+        remaining_added.push(item);
+    }
+
+    (remaining_removed, remaining_added)
+}

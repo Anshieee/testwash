@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format check
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test --all-targets
+
+      - name: Smoke test (SARIF)
+        run: |
+          if git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            cargo run -- --base HEAD~1 --head HEAD --format sarif > testwash.sarif || [ $? -eq 1 ]
+          else
+            printf '' | cargo run -- --format sarif > testwash.sarif
+          fi
+          python3 -c 'import json; d = json.load(open("testwash.sarif")); assert d["version"] == "2.1.0"'

@@ -1,0 +1,337 @@
+use anyhow::{Context, Result};
+use tree_sitter::{Node, Parser};
+
+use crate::analyzer::{
+    build_hunk_side, cancel_unchanged, file_contains_any, is_test_path, normalize_ws,
+    touches_changed, FileAnalysis,
+};
+use crate::diff::{FileDiff, LineKind};
+use crate::model::{Finding, Language, Severity};
+
+#[derive(Debug, Clone)]
+struct RustAttr {
+    kind: AttrKind,
+    line: usize,
+    evidence: String,
+    key: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AttrKind {
+    Test,
+    Ignore,
+    Allow,
+}
+
+#[derive(Debug, Clone)]
+struct RustAssert {
+    macro_name: String,
+    is_strong: bool,
+    line: usize,
+    evidence: String,
+    norm: String,
+}
+
+fn new_parser() -> Result<Parser> {
+    let mut parser = Parser::new();
+    parser
+        .set_language(&tree_sitter_rust::LANGUAGE.into())
+        .context("failed to load Rust tree-sitter grammar")?;
+    Ok(parser)
+}
+
+fn classify_attribute(attr_node: Node<'_>, src: &[u8]) -> Option<AttrKind> {
+    let mut cursor = attr_node.walk();
+    for child in attr_node.children(&mut cursor) {
+        if child.kind() == "attribute" {
+            let ident_node = child.child(0)?;
+            let name = ident_node.utf8_text(src).ok()?.trim();
+            if name == "test"
+                || name.ends_with("::test")
+                || name == "rstest"
+                || name.ends_with("::rstest")
+            {
+                return Some(AttrKind::Test);
+            }
+            if name == "cfg" {
+                let full = normalize_ws(child.utf8_text(src).ok()?).replace(' ', "");
+                if full == "cfg(test)" {
+                    return Some(AttrKind::Test);
+                }
+                if full == "cfg(false)" || full == "cfg(any())" {
+                    return Some(AttrKind::Ignore);
+                }
+            }
+            if name == "ignore" {
+                return Some(AttrKind::Ignore);
+            }
+            if name == "allow" {
+                return Some(AttrKind::Allow);
+            }
+        }
+    }
+    None
+}
+
+fn extract_attrs_from_side(
+    parser: &mut Parser,
+    raw_snippet: &str,
+    line_map: &[(usize, bool)],
+) -> Vec<RustAttr> {
+    if raw_snippet.trim().is_empty() || !raw_snippet.contains('#') {
+        return Vec::new();
+    }
+
+    // Wrap with a trailing dummy item so trailing outer attributes parse cleanly.
+    let snippet = format!("{raw_snippet}\nfn __tw_dummy__() {{}}\n");
+    let Some(tree) = parser.parse(&snippet, None) else {
+        return Vec::new();
+    };
+
+    let mut out = Vec::new();
+    let mut stack = vec![tree.root_node()];
+    while let Some(node) = stack.pop() {
+        let kind = node.kind();
+        if kind == "string_literal"
+            || kind == "raw_string_literal"
+            || kind == "line_comment"
+            || kind == "block_comment"
+        {
+            continue;
+        }
+        if kind == "attribute_item" || kind == "inner_attribute_item" {
+            if let Some(line_no) = touches_changed(
+                node.start_position().row,
+                node.end_position().row,
+                line_map,
+                0,
+            ) {
+                if let Ok(text) = node.utf8_text(snippet.as_bytes()) {
+                    if let Some(attr_kind) = classify_attribute(node, snippet.as_bytes()) {
+                        let norm = normalize_ws(text);
+                        out.push(RustAttr {
+                            kind: attr_kind,
+                            line: line_no,
+                            evidence: norm.clone(),
+                            key: norm,
+                        });
+                    }
+                }
+            }
+            continue;
+        }
+        let mut cursor = node.walk();
+        for child in node.children(&mut cursor) {
+            stack.push(child);
+        }
+    }
+    out
+}
+
+fn extract_asserts_from_side(
+    parser: &mut Parser,
+    raw_snippet: &str,
+    line_map: &[(usize, bool)],
+) -> Vec<RustAssert> {
+    if raw_snippet.trim().is_empty() || !raw_snippet.contains("assert") {
+        return Vec::new();
+    }
+
+    let snippet = format!("fn __tw_fn__() {{\n{raw_snippet}}}\n");
+    let Some(tree) = parser.parse(&snippet, None) else {
+        return Vec::new();
+    };
+
+    let mut out = Vec::new();
+    let mut stack = vec![tree.root_node()];
+    while let Some(node) = stack.pop() {
+        let kind = node.kind();
+        if kind == "string_literal"
+            || kind == "raw_string_literal"
+            || kind == "line_comment"
+            || kind == "block_comment"
+        {
+            continue;
+        }
+        if kind == "macro_invocation" {
+            if let Some(macro_node) = node.child_by_field_name("macro") {
+                if let Ok(name) = macro_node.utf8_text(snippet.as_bytes()) {
+                    let name = name.trim();
+                    let is_strong = matches!(
+                        name,
+                        "assert_eq" | "assert_ne" | "debug_assert_eq" | "debug_assert_ne"
+                    );
+                    let is_weak = matches!(name, "assert" | "debug_assert");
+                    if is_strong || is_weak {
+                        if let Some(line_no) = touches_changed(
+                            node.start_position().row,
+                            node.end_position().row,
+                            line_map,
+                            1,
+                        ) {
+                            let raw_text = node.utf8_text(snippet.as_bytes()).unwrap_or("").trim();
+                            let norm = normalize_ws(raw_text);
+                            out.push(RustAssert {
+                                macro_name: format!("{name}!"),
+                                is_strong,
+                                line: line_no,
+                                evidence: norm.clone(),
+                                norm,
+                            });
+                        }
+                    }
+                }
+            }
+            continue;
+        }
+        let mut cursor = node.walk();
+        for child in node.children(&mut cursor) {
+            stack.push(child);
+        }
+    }
+    out
+}
+
+pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
+    let mut parser = new_parser()?;
+    let path = file.path().to_string();
+    let in_test_scope = is_test_path(&path)
+        || file_contains_any(file, |line| {
+            line.contains("#[cfg(test)]")
+                || line.contains("#[test]")
+                || line.contains("::test]")
+                || line.contains("mod tests")
+        });
+
+    let mut findings = Vec::new();
+    let mut removed_tests = Vec::new();
+    let mut added_tests = Vec::new();
+    let mut removed_ignores = Vec::new();
+    let mut added_ignores = Vec::new();
+    let mut removed_allows = Vec::new();
+    let mut added_allows = Vec::new();
+    let mut all_rem_asserts = Vec::new();
+    let mut all_add_asserts = Vec::new();
+
+    for hunk in &file.hunks {
+        let (old_src, old_map) = build_hunk_side(&hunk.lines, LineKind::Removed, false);
+        let (new_src, new_map) = build_hunk_side(&hunk.lines, LineKind::Added, false);
+
+        for attr in extract_attrs_from_side(&mut parser, &old_src, &old_map) {
+            match attr.kind {
+                AttrKind::Test => removed_tests.push(attr),
+                AttrKind::Ignore => removed_ignores.push(attr),
+                AttrKind::Allow => removed_allows.push(attr),
+            }
+        }
+        for attr in extract_attrs_from_side(&mut parser, &new_src, &new_map) {
+            match attr.kind {
+                AttrKind::Test => added_tests.push(attr),
+                AttrKind::Ignore => added_ignores.push(attr),
+                AttrKind::Allow => added_allows.push(attr),
+            }
+        }
+
+        all_rem_asserts.extend(extract_asserts_from_side(&mut parser, &old_src, &old_map));
+        all_add_asserts.extend(extract_asserts_from_side(&mut parser, &new_src, &new_map));
+    }
+
+    // Cancel assertions file-wide so moving an assert_eq! across hunks is not a false positive.
+    let (rem_left, add_left) =
+        cancel_unchanged(all_rem_asserts, all_add_asserts, |a| a.norm.clone());
+    let out_added_asserts: Vec<String> = add_left
+        .iter()
+        .filter(|a| a.is_strong)
+        .map(|a| a.norm.clone())
+        .collect();
+    let mut weak_added: Vec<RustAssert> = add_left.into_iter().filter(|a| !a.is_strong).collect();
+    let mut out_removed_asserts = Vec::new();
+
+    for rem in rem_left {
+        if !rem.is_strong {
+            continue;
+        }
+        if let Some(weak) = weak_added.pop() {
+            findings.push(Finding {
+                rule_id: "rust/assertion-weakened".to_string(),
+                severity: Severity::Error,
+                language: Language::Rust,
+                file: path.clone(),
+                line: weak.line,
+                message: format!("{} weakened to {}", rem.macro_name, weak.macro_name),
+                evidence: format!("- {}  + {}", rem.evidence, weak.evidence),
+            });
+        } else {
+            out_removed_asserts.push((
+                rem.norm.clone(),
+                Finding {
+                    rule_id: "rust/assertion-weakened".to_string(),
+                    severity: Severity::Error,
+                    language: Language::Rust,
+                    file: path.clone(),
+                    line: rem.line,
+                    message: format!("{} assertion was removed", rem.macro_name),
+                    evidence: rem.evidence,
+                },
+            ));
+        }
+    }
+
+    let (del_tests, add_tests_left) =
+        cancel_unchanged(removed_tests, added_tests, |a| a.key.clone());
+
+    let out_removed_tests = del_tests
+        .into_iter()
+        .map(|attr| {
+            let key = attr.key.clone();
+            let finding = Finding {
+                rule_id: "rust/deleted-test".to_string(),
+                severity: Severity::Error,
+                language: Language::Rust,
+                file: path.clone(),
+                line: attr.line,
+                message: format!("Deleted test attribute {}", attr.evidence),
+                evidence: attr.evidence,
+            };
+            (key, finding)
+        })
+        .collect();
+
+    let out_added_tests = add_tests_left.into_iter().map(|a| a.key).collect();
+
+    let (_, new_ignores) = cancel_unchanged(removed_ignores, added_ignores, |a| a.key.clone());
+    for attr in new_ignores {
+        findings.push(Finding {
+            rule_id: "rust/added-ignore".to_string(),
+            severity: Severity::Error,
+            language: Language::Rust,
+            file: path.clone(),
+            line: attr.line,
+            message: format!("Added {} attribute skips a test", attr.evidence),
+            evidence: attr.evidence,
+        });
+    }
+
+    if in_test_scope {
+        let (_, new_allows) = cancel_unchanged(removed_allows, added_allows, |a| a.key.clone());
+        for attr in new_allows {
+            findings.push(Finding {
+                rule_id: "rust/added-allow".to_string(),
+                severity: Severity::Warning,
+                language: Language::Rust,
+                file: path.clone(),
+                line: attr.line,
+                message: format!("Added lint suppression {}", attr.evidence),
+                evidence: attr.evidence,
+            });
+        }
+    }
+
+    Ok(FileAnalysis {
+        findings,
+        removed_tests: out_removed_tests,
+        added_tests: out_added_tests,
+        removed_asserts: out_removed_asserts,
+        added_asserts: out_added_asserts,
+    })
+}

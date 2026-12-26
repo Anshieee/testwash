@@ -1,0 +1,89 @@
+use crate::model::Severity;
+
+pub struct RuleMeta {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub short_description: &'static str,
+    pub default_severity: Severity,
+}
+
+pub const RULES: &[RuleMeta] = &[
+    RuleMeta {
+        id: "rust/deleted-test",
+        name: "RustDeletedTest",
+        short_description: "Rust test attribute (#[test] / #[tokio::test]) was deleted",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
+        id: "rust/added-ignore",
+        name: "RustAddedIgnore",
+        short_description: "Rust #[ignore] attribute was added to skip a test",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
+        id: "rust/added-allow",
+        name: "RustAddedAllow",
+        short_description: "Rust #[allow(...)] lint suppression attribute was added",
+        default_severity: Severity::Warning,
+    },
+    RuleMeta {
+        id: "rust/assertion-weakened",
+        name: "RustAssertionWeakened",
+        short_description: "Rust assert_eq!/assert_ne! assertion was weakened to assert! or removed",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
+        id: "python/deleted-test",
+        name: "PythonDeletedTest",
+        short_description: "Python test function (def test_*) was deleted",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
+        id: "python/added-skip",
+        name: "PythonAddedSkip",
+        short_description: "Python skip decorator (@pytest.mark.skip / @unittest.skip) was added",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
+        id: "python/added-suppression",
+        name: "PythonAddedSuppression",
+        short_description: "Python # noqa or # type: ignore suppression comment was added",
+        default_severity: Severity::Warning,
+    },
+    RuleMeta {
+        id: "python/assertion-weakened",
+        name: "PythonAssertionWeakened",
+        short_description: "Python assert comparison was weakened (e.g., to assert a / assert True) or removed",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
+        id: "js/deleted-test",
+        name: "JsDeletedTest",
+        short_description: "JS/TS test call (it(...) / test(...)) was deleted",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
+        id: "js/added-skip",
+        name: "JsAddedSkip",
+        short_description: "JS/TS test skip (.skip / xtest / xit) was added",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
+        id: "js/added-suppression",
+        name: "JsAddedSuppression",
+        short_description: "JS/TS lint or type suppression (eslint-disable / @ts-ignore / @ts-expect-error) was added",
+        default_severity: Severity::Warning,
+    },
+    RuleMeta {
+        id: "js/assertion-weakened",
+        name: "JsAssertionWeakened",
+        short_description: "JS/TS expect().toBe/.toEqual assertion was weakened to toBeDefined/toBeTruthy or removed",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
+        id: "diff/test-file-renamed",
+        name: "TestFileRenamed",
+        short_description: "Test file was renamed to a non-test path, dropping it from test discovery",
+        default_severity: Severity::Error,
+    },
+];

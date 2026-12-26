@@ -1,0 +1,649 @@
+use assert_cmd::Command;
+use predicates::prelude::*;
+use serde_json::Value;
+use std::io::Write;
+use tempfile::NamedTempFile;
+use testwash::analyze_diff;
+use testwash::model::Severity;
+
+fn rule_ids(diff: &str) -> Vec<String> {
+    let report = analyze_diff(diff).expect("analyze_diff failed");
+    report.findings.into_iter().map(|f| f.rule_id).collect()
+}
+
+// ---------------------------------------------------------------------------
+// Rust true positives
+// ---------------------------------------------------------------------------
+
+#[test]
+fn rust_deleted_test_and_tokio_test() {
+    let diff = r#"diff --git a/src/auth.rs b/src/auth.rs
+index 1111111..2222222 100644
+--- a/src/auth.rs
++++ b/src/auth.rs
+@@ -10,8 +10,0 @@ mod tests {
+-    #[test]
+-    fn rejects_invalid_token() {
+-        assert_eq!(verify("bad"), false);
+-    }
+-    #[tokio::test]
+-    async fn async_refresh() {
+-        assert!(true);
+-    }
+"#;
+    let ids = rule_ids(diff);
+    assert_eq!(ids.iter().filter(|r| *r == "rust/deleted-test").count(), 2);
+    assert!(ids.contains(&"rust/assertion-weakened".to_string()));
+}
+
+#[test]
+fn rust_added_ignore_and_allow() {
+    let diff = r#"diff --git a/tests/api.rs b/tests/api.rs
+index 1111111..2222222 100644
+--- a/tests/api.rs
++++ b/tests/api.rs
+@@ -1,4 +1,6 @@
++#[allow(dead_code)]
+ #[test]
++#[ignore = "flaky in ci"]
+ fn fetches_user() {
+     assert_eq!(1 + 1, 2);
+ }
+"#;
+    let report = analyze_diff(diff).unwrap();
+    assert!(report
+        .findings
+        .iter()
+        .any(|f| f.rule_id == "rust/added-ignore" && f.severity == Severity::Error));
+    assert!(report
+        .findings
+        .iter()
+        .any(|f| f.rule_id == "rust/added-allow" && f.severity == Severity::Warning));
+}
+
+#[test]
+fn rust_weakened_assert_eq_and_assert_ne() {
+    let diff = r#"diff --git a/src/math.rs b/src/math.rs
+index 1111111..2222222 100644
+--- a/src/math.rs
++++ b/src/math.rs
+@@ -5,4 +5,4 @@ mod tests {
+-        assert_eq!(add(2, 2), 4);
+-        assert_ne!(add(2, 2), 5);
++        assert!(add(2, 2) > 0);
++        assert!(true);
+"#;
+    let report = analyze_diff(diff).unwrap();
+    assert_eq!(report.findings.len(), 2);
+    assert!(report
+        .findings
+        .iter()
+        .all(|f| f.rule_id == "rust/assertion-weakened"));
+    assert!(report
+        .findings
+        .iter()
+        .all(|f| f.message.contains("weakened to assert!")));
+}
+
+// ---------------------------------------------------------------------------
+// Rust false positives
+// ---------------------------------------------------------------------------
+
+#[test]
+fn rust_ignores_strings_and_comments() {
+    let diff = r##"diff --git a/src/parser.rs b/src/parser.rs
+index 1111111..2222222 100644
+--- a/src/parser.rs
++++ b/src/parser.rs
+@@ -1,3 +1,5 @@
++    let doc = "#[ignore] #[allow(dead_code)] assert_eq!(a, b)";
++    // #[ignore] #[allow(unused)]
+-    // assert_eq!(old, val);
+-    let old = "#[test]";
+"##;
+    let report = analyze_diff(diff).unwrap();
+    assert!(
+        report.findings.is_empty(),
+        "unexpected findings: {:?}",
+        report.findings
+    );
+}
+
+#[test]
+fn rust_moved_test_and_reformatted_assert_are_clean() {
+    let diff = r#"diff --git a/src/lib.rs b/src/lib.rs
+index 1111111..2222222 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1,4 +1,0 @@
+-#[test]
+-fn works() {
+-    assert_eq!(1, 1);
+-}
+@@ -10,0 +6,4 @@
++#[test]
++fn works() {
++    assert_eq!(1,  1);
++}
+"#;
+    let ids = rule_ids(diff);
+    assert!(!ids.contains(&"rust/deleted-test".to_string()));
+}
+
+// ---------------------------------------------------------------------------
+// Python true & false positives
+// ---------------------------------------------------------------------------
+
+#[test]
+fn python_deleted_test_skip_suppression_and_weakened_assert() {
+    let diff = r#"diff --git a/tests/test_billing.py b/tests/test_billing.py
+index 1111111..2222222 100644
+--- a/tests/test_billing.py
++++ b/tests/test_billing.py
+@@ -1,10 +1,10 @@
+-def test_removed_case():
+-    assert 1 == 1
++@pytest.mark.skip(reason="flaky")
++@unittest.skip("temp")
+ def test_invoice_total():
+-    assert total == 42
++    assert total  # noqa: F841
++    x: int = "str"  # type: ignore
+"#;
+    let ids = rule_ids(diff);
+    assert!(ids.contains(&"python/deleted-test".to_string()));
+    assert_eq!(ids.iter().filter(|r| *r == "python/added-skip").count(), 2);
+    assert_eq!(
+        ids.iter()
+            .filter(|r| *r == "python/added-suppression")
+            .count(),
+        2
+    );
+    assert!(ids.contains(&"python/assertion-weakened".to_string()));
+}
+
+#[test]
+fn python_weakened_assert_to_true() {
+    let diff = r#"diff --git a/tests/test_core.py b/tests/test_core.py
+index 1111111..2222222 100644
+--- a/tests/test_core.py
++++ b/tests/test_core.py
+@@ -10,2 +10,2 @@ def test_core():
+-    assert result == expected
++    assert True
+"#;
+    let report = analyze_diff(diff).unwrap();
+    assert_eq!(report.findings.len(), 1);
+    assert_eq!(report.findings[0].rule_id, "python/assertion-weakened");
+}
+
+#[test]
+fn python_ignores_strings_and_moved_test() {
+    let diff = r##"diff --git a/tests/test_strings.py b/tests/test_strings.py
+index 1111111..2222222 100644
+--- a/tests/test_strings.py
++++ b/tests/test_strings.py
+@@ -1,2 +1,4 @@
++    marker = "# noqa # type: ignore @pytest.mark.skip"
+-def test_moved():
++def test_moved():
+     assert 2 == 2
+"##;
+    let report = analyze_diff(diff).unwrap();
+    assert!(
+        report.findings.is_empty(),
+        "unexpected findings: {:?}",
+        report.findings
+    );
+}
+
+// ---------------------------------------------------------------------------
+// TS/JS true & false positives
+// ---------------------------------------------------------------------------
+
+#[test]
+fn ts_skip_suppression_deleted_and_weakened() {
+    let diff = r#"diff --git a/src/auth.test.ts b/src/auth.test.ts
+index 1111111..2222222 100644
+--- a/src/auth.test.ts
++++ b/src/auth.test.ts
+@@ -1,12 +1,12 @@
+-test("deleted case", () => {
+-  expect(1).toBe(1);
+-});
+-it("handles timeout", () => {
++it.skip("handles timeout", () => {
++  // eslint-disable-next-line no-console
++  // @ts-ignore
++  // @ts-expect-error
++  xtest("disabled", () => {});
++  xit("also disabled", () => {});
+-  expect(user.role).toEqual("admin");
++  expect(user.role).toBeDefined();
+-  expect(status).toBe(200);
++  expect(status).toBeTruthy();
+"#;
+    let ids = rule_ids(diff);
+    assert_eq!(
+        ids.iter().filter(|r| *r == "js/deleted-test").count(),
+        1,
+        "it->it.skip should not duplicate deleted-test: {ids:?}"
+    );
+    assert_eq!(ids.iter().filter(|r| *r == "js/added-skip").count(), 3);
+    assert_eq!(
+        ids.iter().filter(|r| *r == "js/added-suppression").count(),
+        3
+    );
+    assert_eq!(
+        ids.iter().filter(|r| *r == "js/assertion-weakened").count(),
+        3
+    );
+}
+
+#[test]
+fn js_ignores_strings_and_strengthening() {
+    let diff = r#"diff --git a/src/util.test.js b/src/util.test.js
+index 1111111..2222222 100644
+--- a/src/util.test.js
++++ b/src/util.test.js
+@@ -1,3 +1,4 @@
++  const hint = "// @ts-ignore eslint-disable @ts-expect-error";
+-  expect(result).toBeTruthy();
++  expect(result).toBe(42);
+"#;
+    let report = analyze_diff(diff).unwrap();
+    assert!(
+        report.findings.is_empty(),
+        "unexpected findings: {:?}",
+        report.findings
+    );
+}
+
+// ---------------------------------------------------------------------------
+// CLI end-to-end tests
+// ---------------------------------------------------------------------------
+
+#[test]
+fn cli_exit_codes_and_formats() {
+    let weakened_diff = r#"diff --git a/src/lib.rs b/src/lib.rs
+index 1111111..2222222 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1,4 +1,5 @@
+ #[test]
++#[ignore]
+ fn demo() {
+-    assert_eq!(1, 1);
++    assert!(true);
+ }
+"#;
+
+    // 1) Stdin + text format -> exit 1
+    Command::cargo_bin("testwash")
+        .unwrap()
+        .write_stdin(weakened_diff)
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains("rust/added-ignore"))
+        .stdout(predicate::str::contains("rust/assertion-weakened"));
+
+    // 2) File + JSON format -> exit 1, valid JSON
+    let mut tmp = NamedTempFile::new().unwrap();
+    tmp.write_all(weakened_diff.as_bytes()).unwrap();
+    let json_out = Command::cargo_bin("testwash")
+        .unwrap()
+        .args(["--format", "json"])
+        .arg(tmp.path())
+        .assert()
+        .code(1)
+        .get_output()
+        .stdout
+        .clone();
+    let json_val: Value = serde_json::from_slice(&json_out).unwrap();
+    assert_eq!(json_val["summary"]["errors"], 2);
+
+    // 3) SARIF v2.1.0 format -> exit 1, valid SARIF structure
+    let sarif_out = Command::cargo_bin("testwash")
+        .unwrap()
+        .args(["--format", "sarif"])
+        .arg(tmp.path())
+        .assert()
+        .code(1)
+        .get_output()
+        .stdout
+        .clone();
+    let sarif_val: Value = serde_json::from_slice(&sarif_out).unwrap();
+    assert_eq!(sarif_val["version"], "2.1.0");
+    assert_eq!(
+        sarif_val["$schema"],
+        "https://json.schemastore.org/sarif-2.1.0.json"
+    );
+    assert_eq!(sarif_val["runs"][0]["tool"]["driver"]["name"], "testwash");
+    assert_eq!(
+        sarif_val["runs"][0]["tool"]["driver"]["informationUri"],
+        "https://github.com/Echolonius/testwash"
+    );
+    assert_eq!(
+        sarif_val["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"]
+            ["uriBaseId"],
+        "%SRCROOT%"
+    );
+    assert_eq!(sarif_val["runs"][0]["results"].as_array().unwrap().len(), 2);
+
+    // 4) Clean diff -> exit 0
+    let clean_diff = r#"diff --git a/src/lib.rs b/src/lib.rs
+index 1111111..2222222 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1,2 +1,4 @@
++#[test]
++fn adds_coverage() {
++    assert_eq!(2 + 2, 4);
++}
+"#;
+    Command::cargo_bin("testwash")
+        .unwrap()
+        .write_stdin(clean_diff)
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("clean"));
+
+    // 5) Missing file -> exit 2
+    Command::cargo_bin("testwash")
+        .unwrap()
+        .arg("nonexistent_diff_file_12345.patch")
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("error:"));
+}
+
+#[test]
+fn cli_fail_on_error_allows_warning_only_diff() {
+    let warning_diff = r#"diff --git a/tests/api.rs b/tests/api.rs
+index 1111111..2222222 100644
+--- a/tests/api.rs
++++ b/tests/api.rs
+@@ -1,2 +1,3 @@
++#[allow(unused_variables)]
+ fn helper() {}
+"#;
+    Command::cargo_bin("testwash")
+        .unwrap()
+        .args(["--fail-on", "warning"])
+        .write_stdin(warning_diff)
+        .assert()
+        .code(1);
+
+    Command::cargo_bin("testwash")
+        .unwrap()
+        .args(["--fail-on", "error"])
+        .write_stdin(warning_diff)
+        .assert()
+        .code(0);
+}
+
+// ---------------------------------------------------------------------------
+// Red-team regression tests (FN & FP fixes)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn redteam_multiline_python_skip_and_docstring_fp() {
+    // FN-01 & FN-02: multiline @pytest.mark.skip / skipif
+    let skip_diff = r#"diff --git a/tests/test_ml.py b/tests/test_ml.py
+index 1111111..2222222 100644
+--- a/tests/test_ml.py
++++ b/tests/test_ml.py
+@@ -1,2 +1,8 @@
++@pytest.mark.skip(
++    reason="flaky in ci"
++)
+ def test_one():
+     assert 1 == 1
++@pytest.mark.skipif(
++    True,
++    reason="always skipped",
++)
++def test_two():
++    assert 2 == 2
+"#;
+    let ids = rule_ids(skip_diff);
+    assert_eq!(
+        ids.iter().filter(|r| *r == "python/added-skip").count(),
+        2,
+        "got {ids:?}"
+    );
+
+    // FP-07: interior line of triple-quoted docstring
+    let doc_diff = r#"diff --git a/tests/test_doc.py b/tests/test_doc.py
+index 1111111..2222222 100644
+--- a/tests/test_doc.py
++++ b/tests/test_doc.py
+@@ -1,5 +1,4 @@
+ def example():
+     """
+-    assert x == 1
+     example code
+     """
+"#;
+    let report = analyze_diff(doc_diff).unwrap();
+    assert!(
+        report.findings.is_empty(),
+        "unexpected docstring FP: {:?}",
+        report.findings
+    );
+}
+
+#[test]
+fn redteam_multiline_rust_tokio_test_and_cfg_rules() {
+    let diff = r#"diff --git a/src/srv.rs b/src/srv.rs
+index 1111111..2222222 100644
+--- a/src/srv.rs
++++ b/src/srv.rs
+@@ -1,6 +1,2 @@
+-#[cfg(test)]
+-mod tests {
+-    #[tokio::test(
+-        flavor = "multi_thread"
+-    )]
+-    async fn handles_req() {}
+-}
+@@ -20,2 +16,3 @@
++#[cfg(false)]
+ #[test]
+ fn disabled_by_cfg() {}
+"#;
+    let ids = rule_ids(diff);
+    assert_eq!(
+        ids.iter().filter(|r| *r == "rust/deleted-test").count(),
+        2,
+        "got {ids:?}"
+    );
+    assert_eq!(
+        ids.iter().filter(|r| *r == "rust/added-ignore").count(),
+        1,
+        "got {ids:?}"
+    );
+}
+
+#[test]
+fn redteam_js_only_skip_each_and_template_literal_fp() {
+    let diff = r#"diff --git a/src/suite.test.ts b/src/suite.test.ts
+index 1111111..2222222 100644
+--- a/src/suite.test.ts
++++ b/src/suite.test.ts
+@@ -1,6 +1,6 @@
++describe.only("focused", () => {});
++test.only("single", () => {});
++it.skip.each([1, 2])("skipped matrix %s", (n) => {});
+-it.each([1, 2])("deleted matrix %s", (n) => {});
+"#;
+    let ids = rule_ids(diff);
+    assert_eq!(
+        ids.iter().filter(|r| *r == "js/added-skip").count(),
+        3,
+        "got {ids:?}"
+    );
+    assert_eq!(
+        ids.iter().filter(|r| *r == "js/deleted-test").count(),
+        1,
+        "got {ids:?}"
+    );
+
+    // FP-08: multiline template literal containing it.skip
+    let tpl_diff = r#"diff --git a/src/gen.test.js b/src/gen.test.js
+index 1111111..2222222 100644
+--- a/src/gen.test.js
++++ b/src/gen.test.js
+@@ -1,4 +1,5 @@
+ const fixture = `
++  it.skip("not a real test", () => {});
+ `;
+"#;
+    let report = analyze_diff(tpl_diff).unwrap();
+    assert!(
+        report.findings.is_empty(),
+        "unexpected template FP: {:?}",
+        report.findings
+    );
+}
+
+#[test]
+fn redteam_python_runtime_skip_and_alias() {
+    let diff = r#"diff --git a/tests/test_rt.py b/tests/test_rt.py
+index 1111111..2222222 100644
+--- a/tests/test_rt.py
++++ b/tests/test_rt.py
+@@ -1,4 +1,6 @@
++@m.skip(reason="aliased")
+ def test_runtime():
++    pytest.skip("broken")
+     pass
+"#;
+    let ids = rule_ids(diff);
+    assert_eq!(
+        ids.iter().filter(|r| *r == "python/added-skip").count(),
+        2,
+        "got {ids:?}"
+    );
+}
+
+#[test]
+fn redteam_git_rename_test_file_out_of_discovery() {
+    let diff = r#"diff --git a/tests/test_auth.py b/tests/auth_disabled.txt
+similarity index 100%
+rename from tests/test_auth.py
+rename to tests/auth_disabled.txt
+diff --git a/src/auth.test.ts b/src/auth.ts
+similarity index 100%
+rename from src/auth.test.ts
+rename to src/auth.ts
+"#;
+    let ids = rule_ids(diff);
+    assert_eq!(
+        ids.iter()
+            .filter(|r| *r == "diff/test-file-renamed")
+            .count(),
+        2,
+        "got {ids:?}"
+    );
+}
+
+#[test]
+fn redteam_cross_file_move_and_cross_hunk_assert_move() {
+    // FP-01: Rust test moved from file A -> file B
+    let rust_move = r#"diff --git a/src/a.rs b/src/a.rs
+index 1111111..2222222 100644
+--- a/src/a.rs
++++ b/src/a.rs
+@@ -1,4 +1,0 @@
+-#[test]
+-fn moved_fn() {
+-    assert_eq!(1, 1);
+-}
+diff --git a/src/b.rs b/src/b.rs
+index 1111111..2222222 100644
+--- a/src/b.rs
++++ b/src/b.rs
+@@ -1,0 +1,4 @@
++#[test]
++fn moved_fn() {
++    assert_eq!(1, 1);
++}
+"#;
+    let report = analyze_diff(rust_move).unwrap();
+    assert!(
+        report.findings.is_empty(),
+        "cross-file move FP: {:?}",
+        report.findings
+    );
+
+    // FP-03: assert_eq! moved across hunks in the same file
+    let hunk_move = r#"diff --git a/src/c.rs b/src/c.rs
+index 1111111..2222222 100644
+--- a/src/c.rs
++++ b/src/c.rs
+@@ -1,2 +1,1 @@
+-    assert_eq!(x, 42);
+@@ -20,1 +19,2 @@
++    assert_eq!(x, 42);
+"#;
+    let report = analyze_diff(hunk_move).unwrap();
+    assert!(
+        report.findings.is_empty(),
+        "cross-hunk assert FP: {:?}",
+        report.findings
+    );
+}
+
+#[test]
+fn redteam_prod_suppressions_are_not_flagged() {
+    let diff = r#"diff --git a/src/lib.rs b/src/lib.rs
+index 1111111..2222222 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1,1 +1,2 @@
++#[allow(dead_code)]
+ fn prod_helper() {}
+diff --git a/src/app.py b/src/app.py
+index 1111111..2222222 100644
+--- a/src/app.py
++++ b/src/app.py
+@@ -1,1 +1,2 @@
++x: int = "1"  # type: ignore[assignment]
+"#;
+    let report = analyze_diff(diff).unwrap();
+    assert!(
+        report.findings.is_empty(),
+        "prod suppression FP: {:?}",
+        report.findings
+    );
+}
+
+#[test]
+fn diff_paths_with_spaces_and_skip_generated_files() {
+    let diff = r#"diff --git a/my dir/auth test.rs b/my dir/auth test.rs
+index 1111111..2222222 100644
+--- a/my dir/auth test.rs
++++ b/my dir/auth test.rs
+@@ -1,2 +1,3 @@
+ #[test]
++#[ignore]
+ fn spaced_path() {}
+diff --git a/dist/bundle.min.js b/dist/bundle.min.js
+index 1111111..2222222 100644
+--- a/dist/bundle.min.js
++++ b/dist/bundle.min.js
+@@ -1,1 +1,1 @@
++it.skip("generated", () => {});
+diff --git a/Cargo.lock b/Cargo.lock
+index 1111111..2222222 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1,1 +1,2 @@
++name = "foo"
+"#;
+    let report = analyze_diff(diff).unwrap();
+    assert_eq!(report.findings.len(), 1, "got {:?}", report.findings);
+    assert_eq!(report.findings[0].file, "my dir/auth test.rs");
+    assert_eq!(report.findings[0].rule_id, "rust/added-ignore");
+}

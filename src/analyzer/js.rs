@@ -1,0 +1,401 @@
+use std::collections::HashSet;
+
+use anyhow::{Context, Result};
+use tree_sitter::{Node, Parser};
+
+use crate::analyzer::{
+    build_hunk_side, cancel_unchanged, file_contains_any, is_test_path, normalize_ws,
+    touches_changed, FileAnalysis,
+};
+use crate::diff::{FileDiff, LineKind};
+use crate::model::{Finding, Language, Severity};
+
+#[derive(Debug, Clone)]
+struct JsItem {
+    line: usize,
+    evidence: String,
+    key: String,
+}
+
+#[derive(Debug, Clone)]
+struct JsExpect {
+    matcher: String,
+    is_strong: bool,
+    line: usize,
+    evidence: String,
+    norm: String,
+}
+
+fn new_parser(lang: Language) -> Result<Parser> {
+    let mut parser = Parser::new();
+    let ts_lang = match lang {
+        Language::JavaScript => tree_sitter_javascript::LANGUAGE.into(),
+        Language::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
+        Language::Tsx => tree_sitter_typescript::LANGUAGE_TSX.into(),
+        _ => unreachable!(),
+    };
+    parser
+        .set_language(&ts_lang)
+        .context("failed to load JS/TS tree-sitter grammar")?;
+    Ok(parser)
+}
+
+fn is_strong_matcher(name: &str) -> bool {
+    matches!(
+        name,
+        "toBe"
+            | "toEqual"
+            | "toStrictEqual"
+            | "toMatchObject"
+            | "toContain"
+            | "toContainEqual"
+            | "toHaveLength"
+            | "toHaveBeenCalledWith"
+            | "toHaveBeenCalledTimes"
+            | "toMatch"
+            | "toThrow"
+    )
+}
+
+fn is_weak_matcher(name: &str) -> bool {
+    matches!(
+        name,
+        "toBeDefined"
+            | "toBeTruthy"
+            | "toBeFalsy"
+            | "toBeNull"
+            | "toBeUndefined"
+            | "toHaveBeenCalled"
+    )
+}
+
+fn is_suppression_comment(text: &str) -> Option<&'static str> {
+    let lower = text.to_ascii_lowercase();
+    if lower.contains("eslint-disable") {
+        Some("eslint-disable")
+    } else if lower.contains("@ts-ignore") {
+        Some("@ts-ignore")
+    } else if lower.contains("@ts-expect-error") {
+        Some("@ts-expect-error")
+    } else {
+        None
+    }
+}
+
+fn is_skip_or_only_callee(func_text: &str) -> bool {
+    matches!(func_text, "xtest" | "xit" | "xdescribe")
+        || func_text.ends_with(".skip")
+        || func_text.ends_with(".skip.each")
+        || func_text.ends_with(".each.skip")
+        || func_text.ends_with(".only")
+        || func_text.ends_with(".only.each")
+        || func_text.ends_with(".each.only")
+}
+
+fn first_arg_text(node: Node<'_>, src: &[u8]) -> Option<String> {
+    let args = node.child_by_field_name("arguments")?;
+    let mut cursor = args.walk();
+    for child in args.children(&mut cursor) {
+        if child.is_named() {
+            return child.utf8_text(src).ok().map(normalize_ws);
+        }
+    }
+    None
+}
+
+fn extract_side_items(
+    parser: &mut Parser,
+    snippet: &str,
+    line_map: &[(usize, bool)],
+    tests: &mut Vec<JsItem>,
+    skips: &mut Vec<JsItem>,
+    suppressions: &mut Vec<JsItem>,
+    expects: &mut Vec<JsExpect>,
+) {
+    if snippet.trim().is_empty() {
+        return;
+    }
+
+    // Balance unclosed braces/parens at EOF so tree-sitter doesn't drop lines inside
+    // an unclosed `it.skip("...", () => {` block.
+    let mut open_braces = 0isize;
+    let mut open_parens = 0isize;
+    for ch in snippet.chars() {
+        match ch {
+            '{' => open_braces += 1,
+            '}' => open_braces -= 1,
+            '(' => open_parens += 1,
+            ')' => open_parens -= 1,
+            _ => {}
+        }
+    }
+    let mut padded = snippet.to_string();
+    if open_braces > 0 {
+        padded.push_str(&"}".repeat(open_braces as usize));
+    }
+    if open_parens > 0 {
+        padded.push_str(&")".repeat(open_parens as usize));
+    }
+    padded.push('\n');
+
+    let Some(tree) = parser.parse(&padded, None) else {
+        return;
+    };
+
+    let src = padded.as_bytes();
+    let lines: Vec<&str> = snippet.lines().collect();
+    let mut stack = vec![tree.root_node()];
+    while let Some(node) = stack.pop() {
+        let start_row = node.start_position().row;
+        let end_row = node.end_position().row;
+        match node.kind() {
+            "string" | "template_string" => continue,
+            "comment" => {
+                if let Some(line_no) = touches_changed(start_row, end_row, line_map, 0) {
+                    if let Ok(text) = node.utf8_text(src) {
+                        if let Some(label) = is_suppression_comment(text) {
+                            suppressions.push(JsItem {
+                                line: line_no,
+                                evidence: text.trim().to_string(),
+                                key: format!("{label}:{}", normalize_ws(text)),
+                            });
+                        }
+                    }
+                }
+                continue;
+            }
+            "call_expression" => {
+                if let Some(func) = node.child_by_field_name("function") {
+                    if let Ok(func_text) = func.utf8_text(src) {
+                        let func_text = normalize_ws(func_text).replace(' ', "");
+                        let f_start = func.start_position().row;
+                        let f_end = func.end_position().row;
+
+                        if is_skip_or_only_callee(&func_text) {
+                            if let Some(line_no) = touches_changed(f_start, f_end, line_map, 0) {
+                                let arg = first_arg_text(node, src).unwrap_or_default();
+                                let ev = lines.get(f_start).copied().unwrap_or(&func_text).trim();
+                                skips.push(JsItem {
+                                    line: line_no,
+                                    evidence: ev.to_string(),
+                                    key: format!("{func_text}({arg})"),
+                                });
+                            }
+                        } else if matches!(
+                            func_text.as_str(),
+                            "it" | "test" | "it.each" | "test.each"
+                        ) {
+                            if let Some(line_no) = touches_changed(f_start, f_end, line_map, 0) {
+                                let arg = first_arg_text(node, src).unwrap_or_default();
+                                let ev = lines.get(f_start).copied().unwrap_or(&func_text).trim();
+                                tests.push(JsItem {
+                                    line: line_no,
+                                    evidence: ev.to_string(),
+                                    key: format!("{func_text}({arg})"),
+                                });
+                            }
+                        } else if func.kind() == "member_expression" {
+                            if let Ok(full_call) = node.utf8_text(src) {
+                                if full_call.contains("expect(") {
+                                    if let Some(prop) = func.child_by_field_name("property") {
+                                        if let Ok(matcher) = prop.utf8_text(src) {
+                                            let matcher = matcher.trim();
+                                            let strong = is_strong_matcher(matcher);
+                                            let weak = is_weak_matcher(matcher);
+                                            if (strong || weak)
+                                                && touches_changed(start_row, end_row, line_map, 0)
+                                                    .is_some()
+                                            {
+                                                let line_no = touches_changed(
+                                                    start_row, end_row, line_map, 0,
+                                                )
+                                                .unwrap_or(0);
+                                                let norm = normalize_ws(full_call);
+                                                expects.push(JsExpect {
+                                                    matcher: matcher.to_string(),
+                                                    is_strong: strong,
+                                                    line: line_no,
+                                                    evidence: norm.clone(),
+                                                    norm,
+                                                });
+                                                continue;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        let mut cursor = node.walk();
+        for child in node.children(&mut cursor) {
+            stack.push(child);
+        }
+    }
+}
+
+pub fn analyze(file: &FileDiff, lang: Language) -> Result<FileAnalysis> {
+    let mut parser = new_parser(lang)?;
+    let path = file.path().to_string();
+    let in_test_scope = is_test_path(&path)
+        || file_contains_any(file, |line| {
+            line.contains("describe(")
+                || line.contains("it(")
+                || line.contains("test(")
+                || line.contains("expect(")
+        });
+
+    let mut findings = Vec::new();
+    let mut rem_tests = Vec::new();
+    let mut add_tests = Vec::new();
+    let mut rem_skips = Vec::new();
+    let mut add_skips = Vec::new();
+    let mut rem_supps = Vec::new();
+    let mut add_supps = Vec::new();
+    let mut all_rem_expects = Vec::new();
+    let mut all_add_expects = Vec::new();
+
+    for hunk in &file.hunks {
+        let (old_src, old_map) = build_hunk_side(&hunk.lines, LineKind::Removed, false);
+        let (new_src, new_map) = build_hunk_side(&hunk.lines, LineKind::Added, false);
+
+        extract_side_items(
+            &mut parser,
+            &old_src,
+            &old_map,
+            &mut rem_tests,
+            &mut rem_skips,
+            &mut rem_supps,
+            &mut all_rem_expects,
+        );
+        extract_side_items(
+            &mut parser,
+            &new_src,
+            &new_map,
+            &mut add_tests,
+            &mut add_skips,
+            &mut add_supps,
+            &mut all_add_expects,
+        );
+    }
+
+    let (rem_left, add_left) =
+        cancel_unchanged(all_rem_expects, all_add_expects, |e| e.norm.clone());
+    let out_added_asserts: Vec<String> = add_left
+        .iter()
+        .filter(|e| e.is_strong)
+        .map(|e| e.norm.clone())
+        .collect();
+    let mut weak_added: Vec<JsExpect> = add_left.into_iter().filter(|e| !e.is_strong).collect();
+    let mut out_removed_asserts = Vec::new();
+
+    for rem in rem_left {
+        if !rem.is_strong {
+            continue;
+        }
+        if let Some(weak) = weak_added.pop() {
+            findings.push(Finding {
+                rule_id: "js/assertion-weakened".to_string(),
+                severity: Severity::Error,
+                language: lang,
+                file: path.clone(),
+                line: weak.line,
+                message: format!("expect().{} weakened to .{}", rem.matcher, weak.matcher),
+                evidence: format!("- {}  + {}", rem.evidence, weak.evidence),
+            });
+        } else {
+            out_removed_asserts.push((
+                rem.norm.clone(),
+                Finding {
+                    rule_id: "js/assertion-weakened".to_string(),
+                    severity: Severity::Error,
+                    language: lang,
+                    file: path.clone(),
+                    line: rem.line,
+                    message: format!("expect().{} assertion was removed", rem.matcher),
+                    evidence: rem.evidence,
+                },
+            ));
+        }
+    }
+
+    let (del_tests, add_tests_left) = cancel_unchanged(rem_tests, add_tests, |i| i.key.clone());
+    let (_, new_skips) = cancel_unchanged(rem_skips, add_skips, |i| i.key.clone());
+
+    let skipped_args: HashSet<&str> = new_skips
+        .iter()
+        .filter(|s| !s.key.contains(".each"))
+        .filter_map(|s| s.key.split_once('(').map(|(_, rest)| rest))
+        .collect();
+
+    let out_removed_tests = del_tests
+        .into_iter()
+        .filter(|item| {
+            if item.key.contains(".each") {
+                return true;
+            }
+            let arg = item.key.split_once('(').map(|(_, rest)| rest).unwrap_or("");
+            arg.is_empty() || !skipped_args.contains(arg)
+        })
+        .map(|item| {
+            let key = item.key.clone();
+            let finding = Finding {
+                rule_id: "js/deleted-test".to_string(),
+                severity: Severity::Error,
+                language: lang,
+                file: path.clone(),
+                line: item.line,
+                message: format!("Deleted test `{}`", item.key),
+                evidence: item.evidence,
+            };
+            (key, finding)
+        })
+        .collect();
+    let out_added_tests = add_tests_left.into_iter().map(|i| i.key).collect();
+
+    for item in new_skips {
+        let msg = if item.key.contains(".only") {
+            format!(
+                "Added focused `.only` test `{}` (skips other tests)",
+                item.key
+            )
+        } else {
+            format!("Added skipped test `{}`", item.key)
+        };
+        findings.push(Finding {
+            rule_id: "js/added-skip".to_string(),
+            severity: Severity::Error,
+            language: lang,
+            file: path.clone(),
+            line: item.line,
+            message: msg,
+            evidence: item.evidence,
+        });
+    }
+
+    if in_test_scope {
+        let (_, new_supps) = cancel_unchanged(rem_supps, add_supps, |i| i.key.clone());
+        for item in new_supps {
+            findings.push(Finding {
+                rule_id: "js/added-suppression".to_string(),
+                severity: Severity::Warning,
+                language: lang,
+                file: path.clone(),
+                line: item.line,
+                message: format!("Added suppression comment `{}`", item.evidence),
+                evidence: item.evidence,
+            });
+        }
+    }
+
+    Ok(FileAnalysis {
+        findings,
+        removed_tests: out_removed_tests,
+        added_tests: out_added_tests,
+        removed_asserts: out_removed_asserts,
+        added_asserts: out_added_asserts,
+    })
+}
