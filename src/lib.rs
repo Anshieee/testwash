@@ -329,6 +329,34 @@ fn collect_diff_hygiene_findings(files: &[FileDiff]) -> Vec<Finding> {
             }
         }
         out.extend(analyzer::ci::analyze_test_config(file));
+        if diff::is_snapshot_path(path) && !file.is_added {
+            let line = file
+                .hunks
+                .first()
+                .and_then(|h| {
+                    h.lines
+                        .iter()
+                        .find(|l| l.kind != LineKind::Context)
+                        .and_then(|l| l.new_line.or(l.old_line))
+                })
+                .unwrap_or(1);
+            let msg = if file.is_deleted {
+                format!(
+                    "Snapshot file `{path}` was deleted — verify expected outputs remain covered"
+                )
+            } else {
+                format!("Snapshot file `{path}` was modified — review updated expectations")
+            };
+            out.push(Finding {
+                rule_id: "diff/snapshot-modified".to_string(),
+                severity: Severity::Warning,
+                language: Language::Yaml,
+                file: path.to_string(),
+                line,
+                message: msg,
+                evidence: path.to_string(),
+            });
+        }
         if file.is_deleted && is_test_path(path) && Language::from_path(path).is_none() {
             let lower = path.to_ascii_lowercase();
             let is_known_unsupported_test_ext = [

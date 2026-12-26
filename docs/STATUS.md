@@ -6,10 +6,10 @@ This file is the single source of truth for any new conversation, collaborator, 
 
 ## Snapshot
 
-- **Latest tag:** `v0.16.0` (includes `diff/policy-weakened`, `--receipt`, streaming SHA-256, policy rename/delete & dotted-key hardening, Maven CI skip detection, and Ruby/PHP real-PR audit)
+- **Latest tag:** `v0.16.1` (includes `diff/snapshot-modified`, `diff/test-file-deleted`, test-runner config weakening checks, 8 `njeybe/nativ#126` bypass fixes, plus `v0.16.0`'s `diff/policy-weakened`, `--receipt`, streaming SHA-256, and Ruby/PHP real-PR audit)
 - **Languages (8 + CI YAML):** Rust, Python, TypeScript/JavaScript, Go, Java, C#/.NET, Ruby, PHP, `.github/workflows/*.yml`
-- **Rules:** 39 toggleable rules across `fast` / `standard` / `strict` profiles
-- **Local tests:** 81/81 passing (10 unit + 11 config + 20 integration + 40 rigor), `clippy -D warnings` clean, `fmt` clean
+- **Rules:** 41 toggleable rules across `fast` / `standard` / `strict` profiles
+- **Local tests:** 83/83 passing (10 unit + 11 config + 20 integration + 42 rigor), `clippy -D warnings` clean, `fmt` clean
 - **GitHub repo settings:** Discussions enabled (`has_discussions: true`), 18 search topics set
 - **GitHub traction (as of 2026-12-26):** 0 stars, 0 forks, 0 watchers, 0 open issues, 0 recorded 14-day views/clones
 
@@ -36,7 +36,7 @@ Total real merged OSS PRs audited across sessions: **76+** across 15 major repos
 | `v0.15.0` | `rails/rails` (5), `rspec/rspec-core` (5), `laravel/framework` (5), `symfony/symfony` (5) | 19/20 clean; `rspec-core#3114` genuinely caught (*"Relax constraint for Ruby 3.4.0"*) | **0 false positives** on first run of Ruby & PHP analyzers |
 | `v0.16.0` | `rubocop/rubocop` (10), `sebastianbergmann/phpunit` (4), `laravel/framework` (6) | 19/20 clean; `laravel/framework#63076` genuinely caught (`$this->markTestSkipped`) | **0 false positives**; all 20 pinned in `benchmarks/manifest.json` (80 total) |
 
-**Adversarial suite (`benchmarks/manifest.json`):** 14/14 checked-in patches caught (**100.0% recall, 100.0% precision, 4.21 ms p50 / 8.08 ms p95**).
+**Adversarial suite (`benchmarks/manifest.json`):** 14/14 checked-in patches caught (**100.0% recall, 100.0% precision, 4.11 ms p50 / 4.72 ms p95**).
 
 ## Curated Directory Eligibility Notes
 

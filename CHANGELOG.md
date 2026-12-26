@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.16.1] - 2026-12-26
+
+### Added
+
+- **Snapshot file modification warning (`diff/snapshot-modified`, `Severity::Warning`):** flags modified or deleted `.snap` snapshot files in `collect_diff_hygiene_findings` while leaving newly added `.snap` files clean.
+- **Deleted test file detection (`diff/test-file-deleted`):** flags deleted test files for languages without dedicated AST parsers (`.dart`, `.swift`, `.kt`, `.kts`, `.m`, `.mm`, `.scala`, `.ex`, `.exs`).
+- **Test-runner config weakening checks (`src/analyzer/ci.rs`, `src/diff.rs`):** inspects `package.json` (`"test"` no-op/empty/swallowing scripts), `vitest.config.*`/`jest.config.*` (`exclude`, `testPathIgnorePatterns`, `passWithNoTests: true`), and `pytest.ini`/`pyproject.toml`/`setup.cfg`/`tox.ini` (`--ignore`, `--ignore-glob`, `--deselect`).
+
+### Fixed
+
+- **JavaScript / Node test bypasses (`src/analyzer/js.rs`, `src/lib.rs`):** closed the remaining gaps surfaced by `njeybe/nativ#126`:
+  - `node:test` option-object skips (`{ skip: true }`, `{ only: true }`, `{ todo: true }`).
+  - Bare early `return;` / `return undefined;` inside `test()`/`it()` callbacks with subsequent statements.
+  - `assert.equal(1, 1)` (plus `strictEqual`/`deepEqual`/`deepStrictEqual` self-comparisons) under `profile = "strict"`.
+
 ## [0.16.0] - 2026-12-26
 
 ### Added

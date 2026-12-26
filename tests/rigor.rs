@@ -2101,3 +2101,43 @@ diff --git a/vitest.config.ts b/vitest.config.ts
         b.findings
     );
 }
+
+#[test]
+fn snapshot_file_modifications_and_deletions_emit_warning() {
+    let diff = r#"diff --git a/tests/__snapshots__/api.test.ts.snap b/tests/__snapshots__/api.test.ts.snap
+--- a/tests/__snapshots__/api.test.ts.snap
++++ b/tests/__snapshots__/api.test.ts.snap
+@@ -1,3 +1,3 @@
+ exports[`returns status`] = `
+-200
++500
+ `;
+diff --git a/tests/snapshots/new_case.snap b/tests/snapshots/new_case.snap
+new file mode 100644
+--- /dev/null
++++ b/tests/snapshots/new_case.snap
+@@ -0,0 +1 @@
++ok
+"#;
+    let r = analyze_diff(diff).unwrap();
+    assert_eq!(
+        r.findings
+            .iter()
+            .filter(|f| f.rule_id == "diff/snapshot-modified"
+                && f.file == "tests/__snapshots__/api.test.ts.snap"
+                && f.severity == Severity::Warning)
+            .count(),
+        1,
+        "modified .snap should warn: {:?}",
+        r.findings
+    );
+    assert_eq!(
+        r.findings
+            .iter()
+            .filter(|f| f.file == "tests/snapshots/new_case.snap")
+            .count(),
+        0,
+        "newly added .snap should stay clean: {:?}",
+        r.findings
+    );
+}

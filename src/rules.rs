@@ -231,6 +231,12 @@ pub const RULES: &[RuleMeta] = &[
         default_severity: Severity::Error,
     },
     RuleMeta {
+        id: "diff/snapshot-modified",
+        name: "SnapshotFileModified",
+        short_description: "Snapshot file (.snap) was modified or deleted — review updated expectations",
+        default_severity: Severity::Warning,
+    },
+    RuleMeta {
         id: "diff/line-truncated",
         name: "DiffLineTruncated",
         short_description: "A diff line in a test file exceeded the 8 KiB parser cap and could hide weakenings",

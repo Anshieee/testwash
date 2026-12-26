@@ -148,8 +148,13 @@ pub fn is_test_config_path(path: &str) -> bool {
         || filename.starts_with("jest.config.")
 }
 
+pub fn is_snapshot_path(path: &str) -> bool {
+    let lower = path.replace('\\', "/").to_ascii_lowercase();
+    lower.ends_with(".snap")
+}
+
 fn should_skip_path(path: &str) -> bool {
-    if is_policy_path(path) || is_test_config_path(path) {
+    if is_policy_path(path) || is_test_config_path(path) || is_snapshot_path(path) {
         return false;
     }
     let lower = path.replace('\\', "/").to_ascii_lowercase();
@@ -160,7 +165,6 @@ fn should_skip_path(path: &str) -> bool {
     ) || lower.ends_with(".min.js")
         || lower.ends_with(".min.mjs")
         || lower.ends_with(".bundle.js")
-        || lower.ends_with(".snap")
         || lower.contains("/node_modules/")
         || lower.starts_with("node_modules/");
     if is_lock_or_minified {
