@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-26
+
+### Added
+
+- Optional `testwash.toml` configuration with per-rule toggles (`error`/`warn`/`off`), language wildcards (`"python/*"`, `"*"`), `[languages]` master switches, `include`/`ignore` glob filters, `max_errors`/`max_warnings` thresholds, and report-only `fail_on = "never"` mode.
+- CLI flags: `--config`, `--no-config`, `--disable-rule`, `--enable-rule`, `--max-errors`, `--max-warnings`, `--ignore`, `--include`, `--list-rules`, `--print-default-config`, `--output` (atomic writes), and `--demo` (built-in offline showcase).
+- Standalone zero-JS `--format html` report with strict `Content-Security-Policy: default-src 'none'` and full HTML escaping.
+- Fine-grained rules: `python/added-conditional-skip` (warning), `rust/added-ignore-with-reason` (warning), `js/added-todo` (warning), `python/broad-except` (warning), and `python/tolerance-loosened` (error).
+- Cross-platform release workflow building stripped, thin-LTO binaries (`6.43 MB` on Windows) with `SHA256SUMS.txt`.
+- Rigor test suite (`tests/rigor.rs`) including 16-thread parallel byte-determinism verification.
+
+### Fixed
+
+- Allow same-subject expected-value updates (`assert_eq!(add(2, 2), 5)` → `assert_eq!(add(2, 2), 4)` and Python/TS equivalents) without false positives while still catching decoy replacements.
+- Deduplicate `it.each` → `it.skip.each` transitions so they emit `js/added-skip` instead of double-reporting `js/deleted-test`.
+- Replace randomized `HashMap` ordering with `BTreeMap` and a total finding sort order for guaranteed deterministic parallel output.
+
 ## [0.1.0] - 2026-12-26
 
 ### Added

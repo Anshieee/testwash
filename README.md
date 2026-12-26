@@ -2,7 +2,17 @@
 
 Fast, zero-LLM, cross-language **test-weakening CI gate** written in Rust with `tree-sitter`.
 
-`testwash` scans a `git diff` (via file, stdin, or `--base`/`--head`) and catches deleted tests, newly skipped tests, lint/type suppressions, and weakened assertions across **Rust**, **Python**, and **TypeScript/JavaScript** — using real AST parsing so string literals, docstrings, comments, and moved/reformatted tests don't trigger false positives.
+`testwash` scans a `git diff` (via file, stdin, or `--base`/`--head`) and catches deleted tests, newly skipped tests, lint/type suppressions, swallowed errors, loosened tolerances, and weakened assertions across **Rust**, **Python**, and **TypeScript/JavaScript** — using real AST parsing so string literals, docstrings, comments, and moved/reformatted tests don't trigger false positives.
+
+## Real-World Benchmark (v0.2.0)
+
+Measured on the standalone stripped release binary (**`6.43 MB`**, zero runtime, zero network, zero LLM) across 15 recent merged pull requests:
+
+| Repository (Language) | Speed per PR | Hard Errors |
+| --- | --- | --- |
+| `clap-rs/clap` (Rust) | **9–13 ms** | 0 of 5 |
+| `pytest-dev/pytest` (Python) | **9–14 ms** | 0 of 5 *(1 conditional `skipif` warning)* |
+| `vitest-dev/vitest` (TypeScript) | **9–12 ms** | 0 of 5 |
 
 ## 30-Second Quickstart
 
@@ -92,6 +102,8 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
 | `python/added-conditional-skip` | warning | Newly added conditional `@pytest.mark.skipif` / `xfail` / `skipIf` / `skipUnless` |
 | `python/added-suppression` | warning | Newly added `# noqa` / `# type: ignore` comment |
 | `python/assertion-weakened` | error | `assert a == b` weakened (e.g. `assert a`, `assert True`) or removed |
+| `python/broad-except` | warning | Broad `except:` / `except Exception:` swallowing errors in test code |
+| `python/tolerance-loosened` | error | Numeric tolerance (`rel=`/`abs=` in `pytest.approx`) loosened to a larger value |
 | `js/deleted-test` | error | Deleted `it(...)` / `test(...)` call |
 | `js/added-skip` | error | Newly added `.skip(` / `.only(` / `xtest(` / `xit(` / `xdescribe(` |
 | `js/added-todo` | warning | Newly added `.todo(` placeholder test |
@@ -106,7 +118,7 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
   with:
     fetch-depth: 0
 
-- uses: ./path/to/testwash
+- uses: Echolonius/testwash@v0.2.0
   with:
     format: sarif
     sarif-file: testwash.sarif

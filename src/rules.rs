@@ -69,6 +69,18 @@ pub const RULES: &[RuleMeta] = &[
         default_severity: Severity::Error,
     },
     RuleMeta {
+        id: "python/broad-except",
+        name: "PythonBroadExcept",
+        short_description: "Python broad except (bare except / Exception / BaseException) swallows errors in test code",
+        default_severity: Severity::Warning,
+    },
+    RuleMeta {
+        id: "python/tolerance-loosened",
+        name: "PythonToleranceLoosened",
+        short_description: "Python numeric assertion tolerance (rel=/abs=) was loosened to a larger value",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
         id: "js/deleted-test",
         name: "JsDeletedTest",
         short_description: "JS/TS test call (it(...) / test(...)) was deleted",

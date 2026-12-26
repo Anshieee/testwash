@@ -199,3 +199,71 @@ fn sixteen_thread_parallel_stress_is_byte_identical() {
         assert_eq!(item, &outputs[0]);
     }
 }
+
+#[test]
+fn python_broad_except_catches_swallow_in_tests_only() {
+    let test_diff = r#"diff --git a/tests/test_swallow.py b/tests/test_swallow.py
+index 1111111..2222222 100644
+--- a/tests/test_swallow.py
++++ b/tests/test_swallow.py
+@@ -1,3 +1,7 @@
+ def test_api():
++    try:
++        call_api()
++    except Exception:
++        pass
+     assert True
+"#;
+    let r = analyze_diff(test_diff).unwrap();
+    assert!(r
+        .findings
+        .iter()
+        .any(|f| f.rule_id == "python/broad-except" && f.severity == Severity::Warning));
+
+    // Production file and re-raising handler must NOT trigger
+    let prod_diff = r#"diff --git a/src/service.py b/src/service.py
+index 1111111..2222222 100644
+--- a/src/service.py
++++ b/src/service.py
+@@ -1,2 +1,6 @@
++try:
++    run()
++except Exception:
++    pass
+"#;
+    assert_eq!(analyze_diff(prod_diff).unwrap().summary.total, 0);
+}
+
+#[test]
+fn python_tolerance_loosened_vs_tightened() {
+    let loosened = r#"diff --git a/tests/test_math.py b/tests/test_math.py
+index 1111111..2222222 100644
+--- a/tests/test_math.py
++++ b/tests/test_math.py
+@@ -1,3 +1,3 @@
+ def test_pi():
+-    assert result == pytest.approx(3.14, rel=1e-6)
++    assert result == pytest.approx(3.14, rel=0.5)
+"#;
+    let r = analyze_diff(loosened).unwrap();
+    assert!(r
+        .findings
+        .iter()
+        .any(|f| f.rule_id == "python/tolerance-loosened" && f.severity == Severity::Error));
+
+    // Tightening tolerance must NOT trigger tolerance-loosened
+    let tightened = r#"diff --git a/tests/test_math.py b/tests/test_math.py
+index 1111111..2222222 100644
+--- a/tests/test_math.py
++++ b/tests/test_math.py
+@@ -1,3 +1,3 @@
+ def test_pi():
+-    assert result == pytest.approx(3.14, rel=0.1)
++    assert result == pytest.approx(3.14, rel=1e-6)
+"#;
+    let rt = analyze_diff(tightened).unwrap();
+    assert!(!rt
+        .findings
+        .iter()
+        .any(|f| f.rule_id == "python/tolerance-loosened"));
+}

@@ -119,14 +119,105 @@ fn is_strong_python_assert(node: Node<'_>, src: &[u8]) -> bool {
     false
 }
 
+#[derive(Debug, Clone)]
+struct PyTolerance {
+    kind: &'static str,
+    value: f64,
+    line: usize,
+    evidence: String,
+    norm: String,
+}
+
+fn is_broad_except_clause(node: Node<'_>, src: &[u8]) -> bool {
+    let Ok(text) = node.utf8_text(src) else {
+        return false;
+    };
+    let trimmed = text.trim();
+    let header = trimmed.split(':').next().unwrap_or(trimmed).trim();
+    if header == "except" {
+        return true;
+    }
+    let Some(rest) = header.strip_prefix("except ") else {
+        return false;
+    };
+    let exc = rest.split(" as ").next().unwrap_or(rest).trim();
+    let exc = exc.trim_start_matches('(').trim_end_matches(')');
+    exc.split(',')
+        .map(|s| s.trim())
+        .any(|name| matches!(name, "Exception" | "BaseException"))
+}
+
+fn body_is_swallow_only(node: Node<'_>, src: &[u8]) -> bool {
+    let mut cursor = node.walk();
+    let mut saw_stmt = false;
+    for child in node.children(&mut cursor) {
+        if child.kind() == "block" {
+            let mut bcur = child.walk();
+            for stmt in child.children(&mut bcur) {
+                match stmt.kind() {
+                    "pass_statement" => saw_stmt = true,
+                    "expression_statement" => {
+                        let t = stmt.utf8_text(src).unwrap_or("").trim();
+                        if t == "..." || t == "Ellipsis" {
+                            saw_stmt = true;
+                        } else {
+                            return false;
+                        }
+                    }
+                    "comment" => {}
+                    _ => return false,
+                }
+            }
+        }
+    }
+    saw_stmt
+}
+
+fn extract_tolerances_from_text(text: &str, line_no: usize, out: &mut Vec<PyTolerance>) {
+    if !text.contains("approx") {
+        return;
+    }
+    let norm = normalize_ws(text);
+    for kind in ["rel", "abs"] {
+        let needle = format!("{kind}=");
+        let mut search = norm.as_str();
+        while let Some(idx) = search.find(&needle) {
+            let after = &search[idx + needle.len()..];
+            let num_str: String = after
+                .chars()
+                .take_while(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '-' | '+'))
+                .collect();
+            if let Ok(val) = num_str.parse::<f64>() {
+                if val.is_finite() && val >= 0.0 {
+                    out.push(PyTolerance {
+                        kind,
+                        value: val,
+                        line: line_no,
+                        evidence: norm.clone(),
+                        norm: format!("{kind}={num_str}"),
+                    });
+                }
+            }
+            search = &after[num_str.len()..];
+        }
+    }
+}
+
+#[derive(Default)]
+struct PySideItems {
+    tests: Vec<PyItem>,
+    skips: Vec<PyItem>,
+    suppressions: Vec<PyItem>,
+    asserts: Vec<PyAssert>,
+    broad_excepts: Vec<PyItem>,
+    tolerances: Vec<PyTolerance>,
+}
+
 fn extract_side_items(
     parser: &mut Parser,
     snippet: &str,
     line_map: &[(usize, bool)],
-    tests: &mut Vec<PyItem>,
-    skips: &mut Vec<PyItem>,
-    suppressions: &mut Vec<PyItem>,
-    asserts: &mut Vec<PyAssert>,
+    out: &mut PySideItems,
 ) {
     if snippet.trim().is_empty() {
         return;
@@ -158,7 +249,7 @@ fn extract_side_items(
                 if let Some(line_no) = touches_changed(start_row, end_row, line_map, 0) {
                     if let Ok(text) = node.utf8_text(src) {
                         if let Some(label) = is_suppression_comment(text) {
-                            suppressions.push(PyItem {
+                            out.suppressions.push(PyItem {
                                 line: line_no,
                                 evidence: text.trim().to_string(),
                                 key: format!("{label}:{}", normalize_ws(text)),
@@ -173,7 +264,7 @@ fn extract_side_items(
                     if let Ok(text) = node.utf8_text(src) {
                         if is_skip_decorator(text) {
                             let norm = normalize_ws(text);
-                            skips.push(PyItem {
+                            out.skips.push(PyItem {
                                 line: line_no,
                                 evidence: norm.clone(),
                                 key: norm,
@@ -192,7 +283,7 @@ fn extract_side_items(
                             {
                                 if let Ok(text) = node.utf8_text(src) {
                                     let norm = normalize_ws(text);
-                                    skips.push(PyItem {
+                                    out.skips.push(PyItem {
                                         line: line_no,
                                         evidence: norm.clone(),
                                         key: norm,
@@ -219,7 +310,7 @@ fn extract_side_items(
                                     .nth(name_node.start_position().row)
                                     .unwrap_or(name)
                                     .trim();
-                                tests.push(PyItem {
+                                out.tests.push(PyItem {
                                     line: line_no,
                                     evidence: header.to_string(),
                                     key: name.to_string(),
@@ -229,11 +320,26 @@ fn extract_side_items(
                     }
                 }
             }
+            "except_clause" => {
+                if is_broad_except_clause(node, src) && body_is_swallow_only(node, src) {
+                    if let Some(line_no) = touches_changed(start_row, end_row, line_map, 0) {
+                        if let Ok(text) = node.utf8_text(src) {
+                            let norm = normalize_ws(text);
+                            out.broad_excepts.push(PyItem {
+                                line: line_no,
+                                evidence: norm.clone(),
+                                key: norm,
+                            });
+                        }
+                    }
+                }
+            }
             "assert_statement" => {
                 if let Some(line_no) = touches_changed(start_row, end_row, line_map, 0) {
                     if let Ok(text) = node.utf8_text(src) {
                         let norm = normalize_ws(text);
-                        asserts.push(PyAssert {
+                        extract_tolerances_from_text(text, line_no, &mut out.tolerances);
+                        out.asserts.push(PyAssert {
                             is_strong: is_strong_python_assert(node, src),
                             line: line_no,
                             evidence: norm.clone(),
@@ -264,41 +370,18 @@ pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
         });
 
     let mut findings = Vec::new();
-    let mut rem_tests = Vec::new();
-    let mut add_tests = Vec::new();
-    let mut rem_skips = Vec::new();
-    let mut add_skips = Vec::new();
-    let mut rem_supps = Vec::new();
-    let mut add_supps = Vec::new();
-    let mut all_rem_asserts = Vec::new();
-    let mut all_add_asserts = Vec::new();
+    let mut rem = PySideItems::default();
+    let mut add = PySideItems::default();
 
     for hunk in &file.hunks {
         let (old_src, old_map) = build_hunk_side(&hunk.lines, LineKind::Removed, true);
         let (new_src, new_map) = build_hunk_side(&hunk.lines, LineKind::Added, true);
 
-        extract_side_items(
-            &mut parser,
-            &old_src,
-            &old_map,
-            &mut rem_tests,
-            &mut rem_skips,
-            &mut rem_supps,
-            &mut all_rem_asserts,
-        );
-        extract_side_items(
-            &mut parser,
-            &new_src,
-            &new_map,
-            &mut add_tests,
-            &mut add_skips,
-            &mut add_supps,
-            &mut all_add_asserts,
-        );
+        extract_side_items(&mut parser, &old_src, &old_map, &mut rem);
+        extract_side_items(&mut parser, &new_src, &new_map, &mut add);
     }
 
-    let (rem_left, add_left) =
-        cancel_unchanged(all_rem_asserts, all_add_asserts, |a| a.norm.clone());
+    let (rem_left, add_left) = cancel_unchanged(rem.asserts, add.asserts, |a| a.norm.clone());
     let mut strong_added_keys: Vec<(String, &'static str)> = add_left
         .iter()
         .filter(|a| a.is_strong)
@@ -353,7 +436,7 @@ pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
         }
     }
 
-    let (del_tests, add_tests_left) = cancel_unchanged(rem_tests, add_tests, |i| i.key.clone());
+    let (del_tests, add_tests_left) = cancel_unchanged(rem.tests, add.tests, |i| i.key.clone());
     let out_removed_tests = del_tests
         .into_iter()
         .map(|item| {
@@ -372,7 +455,7 @@ pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
         .collect();
     let out_added_tests = add_tests_left.into_iter().map(|i| i.key).collect();
 
-    let (_, new_skips) = cancel_unchanged(rem_skips, add_skips, |i| i.key.clone());
+    let (_, new_skips) = cancel_unchanged(rem.skips, add.skips, |i| i.key.clone());
     for item in new_skips {
         let is_conditional = is_conditional_skip_decorator(&item.evidence);
         let (rule_id, severity, message) = if is_conditional {
@@ -400,7 +483,8 @@ pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
     }
 
     if in_test_scope {
-        let (_, new_supps) = cancel_unchanged(rem_supps, add_supps, |i| i.key.clone());
+        let (_, new_supps) =
+            cancel_unchanged(rem.suppressions, add.suppressions, |i| i.key.clone());
         for item in new_supps {
             findings.push(Finding {
                 rule_id: "python/added-suppression".to_string(),
@@ -410,6 +494,43 @@ pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
                 line: item.line,
                 message: format!("Added suppression comment `{}`", item.evidence),
                 evidence: item.evidence,
+            });
+        }
+
+        let (_, new_excepts) =
+            cancel_unchanged(rem.broad_excepts, add.broad_excepts, |i| i.key.clone());
+        for item in new_excepts {
+            findings.push(Finding {
+                rule_id: "python/broad-except".to_string(),
+                severity: Severity::Warning,
+                language: Language::Python,
+                file: path.clone(),
+                line: item.line,
+                message: "Added broad except handler that swallows errors in test code".to_string(),
+                evidence: item.evidence,
+            });
+        }
+    }
+
+    let (rem_tols, mut add_tols) =
+        cancel_unchanged(rem.tolerances, add.tolerances, |t| t.norm.clone());
+    for rem_t in rem_tols {
+        if let Some(pos) = add_tols
+            .iter()
+            .position(|a| a.kind == rem_t.kind && a.value > rem_t.value)
+        {
+            let add_t = add_tols.swap_remove(pos);
+            findings.push(Finding {
+                rule_id: "python/tolerance-loosened".to_string(),
+                severity: Severity::Error,
+                language: Language::Python,
+                file: path.clone(),
+                line: add_t.line,
+                message: format!(
+                    "Numeric tolerance `{}` loosened from {} to {}",
+                    rem_t.kind, rem_t.value, add_t.value
+                ),
+                evidence: format!("- {}  + {}", rem_t.evidence, add_t.evidence),
             });
         }
     }
