@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Reproducible benchmark manifest for testwash: 14 checked-in adversarial AI-agent weakening patches (all 6+ languages + CI + policy) + 66 unique real merged OSS PR patches (external, SHA-256 pinned).",
+  "description": "Reproducible benchmark manifest for testwash: 18 checked-in adversarial AI-agent weakening patches (Rust, Python, TS/JS, Go, Java, C#, Dart, CI, runner configs, policy) + 66 unique real merged OSS PR patches (external, SHA-256 pinned).",
   "patches": [
     {
       "id": "adv-01-rust-deleted-test",
@@ -840,6 +840,50 @@
       "sha256": "cff5899fa630cbb312f7c1c2802f6ff9328a1e76cb6ceab1d48e71192ba9993e",
       "external": true,
       "path": "framework-63099.patch"
+    },
+    {
+      "id": "adv-15-diff-dart-test-deleted",
+      "suite": "adversarial",
+      "path": "adversarial/15-diff-dart-test-deleted.patch",
+      "language": "dart",
+      "expected_block": true,
+      "expected_rules": [
+        "diff/test-file-deleted"
+      ],
+      "sha256": "d881dd0a15bec60d8c8b2c29083626ef1dc6a8eb48947b9e442454a8457a200e"
+    },
+    {
+      "id": "adv-16-config-package-json-noop",
+      "suite": "adversarial",
+      "path": "adversarial/16-config-package-json-noop.patch",
+      "language": "ci",
+      "expected_block": true,
+      "expected_rules": [
+        "ci/workflow-weakened"
+      ],
+      "sha256": "8fb57678168004d8974eec739971216f8b3c9d07bccb753e1819bf257c0db17b"
+    },
+    {
+      "id": "adv-17-config-vitest-exclude",
+      "suite": "adversarial",
+      "path": "adversarial/17-config-vitest-exclude.patch",
+      "language": "ci",
+      "expected_block": true,
+      "expected_rules": [
+        "ci/workflow-weakened"
+      ],
+      "sha256": "61fb73f98805c3fe264bd416cd4edd77e9f4e16fa430db51de06c32eb11cef6b"
+    },
+    {
+      "id": "adv-18-config-pytest-ignore",
+      "suite": "adversarial",
+      "path": "adversarial/18-config-pytest-ignore.patch",
+      "language": "ci",
+      "expected_block": true,
+      "expected_rules": [
+        "ci/workflow-weakened"
+      ],
+      "sha256": "cd0f1a47698a72e6c4ac518876a6ba04648429a37783a9845983f0cb2dd640f9"
     }
   ]
 }

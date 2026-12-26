@@ -2,8 +2,8 @@
 
 Reproducible, SHA-256-pinned benchmark suite for `testwash`:
 
-- **`adversarial/` (checked in):** 10 realistic small patches representing AI-agent test weakening across Rust, Python, TypeScript, Go, CI YAML, and `testwash.toml`.
-- **Real-world OSS PRs (external, pinned by SHA-256 in `manifest.json`):** 27 unique merged pull requests from `clap-rs/clap`, `pytest-dev/pytest`, `vitest-dev/vitest`, `cli/cli`, and `gin-gonic/gin`.
+- **`adversarial/` (checked in):** 18 realistic small patches representing AI-agent test weakening across Rust, Python, TypeScript/JS, Go, Java, C#, Dart, CI YAML, runner configs, and `testwash.toml`.
+- **Real-world OSS PRs (external, pinned by SHA-256 in `manifest.json`):** 66 unique merged pull requests pinned in `manifest.json` (84 total entries).
 
 ## Run
 

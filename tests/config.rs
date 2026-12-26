@@ -354,3 +354,60 @@ index 1111111..2222222 100644
     assert_eq!(pass_json["warnings"], 0);
     assert_eq!(pass_json["diff_sha256"], sha256_hex(clean_diff.as_bytes()));
 }
+
+#[test]
+fn emitted_report_and_receipt_match_checked_in_schemas() {
+    use std::collections::BTreeSet;
+
+    fn key_set(val: &serde_json::Value) -> BTreeSet<String> {
+        val.as_object().unwrap().keys().cloned().collect()
+    }
+    fn req_set(val: &serde_json::Value) -> BTreeSet<String> {
+        val.as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap().to_string())
+            .collect()
+    }
+
+    let report_schema: serde_json::Value =
+        serde_json::from_str(include_str!("../schemas/report.schema.json")).unwrap();
+    let receipt_schema: serde_json::Value =
+        serde_json::from_str(include_str!("../schemas/receipt.schema.json")).unwrap();
+
+    let dir = tempfile::tempdir().unwrap();
+    let receipt_path = dir.path().join("receipt.json");
+    let out = Command::cargo_bin("testwash")
+        .unwrap()
+        .args(["--demo", "--no-config", "--format", "json", "--receipt"])
+        .arg(&receipt_path)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(key_set(&report), req_set(&report_schema["required"]));
+    assert_eq!(
+        key_set(&report["summary"]),
+        req_set(&report_schema["properties"]["summary"]["required"])
+    );
+    let finding = &report["findings"][0];
+    assert_eq!(
+        key_set(finding),
+        req_set(&report_schema["properties"]["findings"]["items"]["required"])
+    );
+    assert!(report_schema["additionalProperties"] == false);
+
+    let receipt: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&receipt_path).unwrap()).unwrap();
+    assert_eq!(key_set(&receipt), req_set(&receipt_schema["required"]));
+    assert_eq!(
+        receipt["schema_version"],
+        receipt_schema["properties"]["schema_version"]["const"]
+    );
+    assert_eq!(
+        receipt["tool"],
+        receipt_schema["properties"]["tool"]["const"]
+    );
+    assert!(receipt_schema["additionalProperties"] == false);
+}

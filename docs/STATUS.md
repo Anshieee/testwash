@@ -11,7 +11,7 @@ This file is the single source of truth for any new conversation, collaborator, 
 - **Rules:** 41 toggleable rules across `fast` / `standard` / `strict` profiles
 - **Local tests:** 83/83 passing (10 unit + 11 config + 20 integration + 42 rigor), `clippy -D warnings` clean, `fmt` clean
 - **GitHub repo settings:** Discussions enabled (`has_discussions: true`), 18 search topics set
-- **GitHub traction (as of 2026-12-26):** 1 star, 0 forks, 0 watchers, 11 open issues, 0 recorded 14-day views/clones (traffic API lags ~24h)
+- **GitHub traction (as of 2026-12-26):** 0 external stars (1 total including owner), 0 forks, 0 watchers, 11 open issues, 0 recorded 14-day views/clones (traffic API lags ~24h)
 
 ## Distribution Readiness
 
@@ -36,7 +36,7 @@ Total real merged OSS PRs audited across sessions: **76+** across 15 major repos
 | `v0.15.0` | `rails/rails` (5), `rspec/rspec-core` (5), `laravel/framework` (5), `symfony/symfony` (5) | 19/20 clean; `rspec-core#3114` genuinely caught (*"Relax constraint for Ruby 3.4.0"*) | **0 false positives** on first run of Ruby & PHP analyzers |
 | `v0.16.0` | `rubocop/rubocop` (10), `sebastianbergmann/phpunit` (4), `laravel/framework` (6) | 19/20 clean; `laravel/framework#63076` genuinely caught (`$this->markTestSkipped`) | **0 false positives**; all 20 pinned in `benchmarks/manifest.json` (80 total) |
 
-**Adversarial suite (`benchmarks/manifest.json`):** 14/14 checked-in patches caught (**100.0% recall, 100.0% precision, 4.11 ms p50 / 4.72 ms p95**).
+**Adversarial suite (`benchmarks/manifest.json`):** 18/18 checked-in patches caught (**100.0% recall, 100.0% precision, 4.65 ms p50 / 8.43 ms p95**).
 
 ## Curated Directory Eligibility Notes
 

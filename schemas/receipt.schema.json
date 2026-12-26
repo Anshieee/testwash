@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Echolonius/testwash/schemas/receipt.schema.json",
+  "title": "testwash verification receipt",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "tool",
+    "version",
+    "profile",
+    "policy_sha256",
+    "diff_sha256",
+    "files_scanned",
+    "errors",
+    "warnings",
+    "suppressed",
+    "baselined",
+    "policy_modified",
+    "policy_weakened",
+    "ci_weakened",
+    "verdict"
+  ],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "tool": { "type": "string", "const": "testwash" },
+    "version": { "type": "string", "minLength": 1 },
+    "profile": { "type": "string", "enum": ["fast", "standard", "strict"] },
+    "policy_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "diff_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "files_scanned": { "type": "integer", "minimum": 0 },
+    "errors": { "type": "integer", "minimum": 0 },
+    "warnings": { "type": "integer", "minimum": 0 },
+    "suppressed": { "type": "integer", "minimum": 0 },
+    "baselined": { "type": "integer", "minimum": 0 },
+    "policy_modified": { "type": "boolean" },
+    "policy_weakened": { "type": "boolean" },
+    "ci_weakened": { "type": "boolean" },
+    "verdict": { "type": "string", "enum": ["pass", "fail"] }
+  }
+}

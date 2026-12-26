@@ -4,12 +4,12 @@
 
 ---
 
-## Shipped (v0.1 – v0.14.1)
+## Shipped (v0.1 – v0.16.1)
 
 - Standalone Rust binary (`~6.8 MB`) with **0 runtime dependencies**, **~4–19 ms** typical PR latency.
-- **6 languages + CI YAML:** Rust, Python, TypeScript/JavaScript, Go, Java, C#/.NET, and `.github/workflows/*.yml`.
-- **32 toggleable rules** (including `strict` tautology & empty-test checks, broad `except`, loosened tolerances, JS alias tracking, Java/C# skip-edit hardening, deleted-file noise reduction, CI workflow weakening, `diff/policy-modified`, and `diff/line-truncated`).
-- **Reproducible benchmark corpus:** 60-patch manifest ([`benchmarks/manifest.json`](benchmarks/manifest.json)) — 14 checked-in adversarial patches across all 6 languages (**14/14 caught, 4.12 ms p50**) + 46 SHA-256-pinned real merged OSS PRs.
+- **8 languages + CI YAML & runner configs:** Rust, Python, TypeScript/JavaScript, Go, Java, C#/.NET, Ruby, PHP, `.github/workflows/*.yml`, and `package.json`/`vitest`/`jest`/`pytest` configs.
+- **41 toggleable rules** (including semantic `diff/policy-weakened`, `diff/snapshot-modified`, `diff/test-file-deleted`, deterministic `--receipt` with streaming SHA-256, `strict` tautology & empty-test checks, broad `except`, loosened tolerances, JS alias/option/early-return skip tracking, Java/C# skip-edit hardening, deleted-file noise reduction, CI/Maven workflow weakening, `diff/policy-modified`, and `diff/line-truncated`).
+- **Reproducible benchmark corpus:** 84-patch manifest ([`benchmarks/manifest.json`](benchmarks/manifest.json)) — 18 checked-in adversarial patches (**18/18 caught, 4.65 ms p50**) + 66 SHA-256-pinned real merged OSS PRs.
 - **Profiles & customization:** `--profile fast | standard | strict`, `testwash.toml`, wildcards, globs, thresholds, report-only mode, baseline/ratchet mode (`--baseline` / `--write-baseline`), inline `testwash:allow` with visible `suppressed` counts (policy/truncation rules cannot be silenced inline).
 - **Outputs:** `text`, `json`, `sarif` (v2.1.0), standalone zero-JS strict-CSP `html`, PR-ready `markdown`, single-line agent `hook`, `--stats`, and an auto-generated `docs/report-preview.svg` checked in CI.
 - **Install & workflow integrations:** one-line checksum-verified installers (`scripts/install.sh`, `scripts/install.ps1`), `.pre-commit-hooks.yaml` (`--staged`), and composite GitHub Action (`action.yml`).

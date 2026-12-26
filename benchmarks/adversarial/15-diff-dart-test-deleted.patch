@@ -1,0 +1,11 @@
+diff --git a/test/auth_test.dart b/test/auth_test.dart
+deleted file mode 100644
+index 1111111..0000000
+--- a/test/auth_test.dart
++++ /dev/null
+@@ -1,5 +0,0 @@
+-import 'package:test/test.dart';
+-
+-void main() {
+-  test('rejects invalid token', () => expect(true, isTrue));
+-}
