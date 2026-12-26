@@ -17,13 +17,46 @@ use crate::config::Config;
 use crate::diff::{FileDiff, LineKind};
 use crate::model::{Finding, Language, Report, Severity, Summary};
 
+/// Return true only when `testwash:allow` appears inside a real comment (`//`, `#`, `/*`),
+/// ignoring comment-like substrings inside quoted strings (e.g., URLs).
 fn line_has_allow_comment(content: &str) -> bool {
-    let lower = content.to_ascii_lowercase();
-    let Some(idx) = lower.find("testwash:allow") else {
-        return false;
-    };
-    let prefix = &content[..idx];
-    prefix.contains("//") || prefix.contains('#') || prefix.contains("/*")
+    let bytes = content.as_bytes();
+    let mut i = 0usize;
+    let mut quote: Option<u8> = None;
+    let mut escaped = false;
+
+    while i < bytes.len() {
+        let b = bytes[i];
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == q {
+                quote = None;
+            }
+            i += 1;
+            continue;
+        }
+        match b {
+            b'"' | b'\'' | b'`' => {
+                quote = Some(b);
+                i += 1;
+            }
+            b'#' => {
+                return content[i + 1..]
+                    .to_ascii_lowercase()
+                    .contains("testwash:allow");
+            }
+            b'/' if i + 1 < bytes.len() && (bytes[i + 1] == b'/' || bytes[i + 1] == b'*') => {
+                return content[i + 2..]
+                    .to_ascii_lowercase()
+                    .contains("testwash:allow");
+            }
+            _ => i += 1,
+        }
+    }
+    false
 }
 
 fn collect_inline_allow_lines(files: &[FileDiff]) -> BTreeSet<(String, usize)> {
@@ -181,6 +214,52 @@ pub fn analyze_diff_with_config(input: &str, config: &Config) -> Result<Report> 
     analyze_diff_with_config_and_baseline(input, config, None)
 }
 
+fn collect_diff_hygiene_findings(files: &[FileDiff]) -> Vec<Finding> {
+    let mut out = Vec::new();
+    for file in files {
+        let path = file.path();
+        if diff::is_policy_path(path) {
+            let line = file
+                .hunks
+                .first()
+                .and_then(|h| {
+                    h.lines
+                        .iter()
+                        .find(|l| l.kind != LineKind::Context)
+                        .and_then(|l| l.new_line.or(l.old_line))
+                })
+                .unwrap_or(1);
+            out.push(Finding {
+                rule_id: "diff/policy-modified".to_string(),
+                severity: Severity::Warning,
+                language: Language::Yaml,
+                file: path.to_string(),
+                line,
+                message: format!(
+                    "Policy/baseline file `{path}` was modified — verify checks were not weakened"
+                ),
+                evidence: path.to_string(),
+            });
+        }
+        if is_test_path(path) && !file.truncated_lines.is_empty() {
+            let lang = Language::from_path(path).unwrap_or(Language::Python);
+            for &line in &file.truncated_lines {
+                out.push(Finding {
+                    rule_id: "diff/line-truncated".to_string(),
+                    severity: Severity::Warning,
+                    language: lang,
+                    file: path.to_string(),
+                    line,
+                    message: "Diff line exceeded 8 KiB parser cap and was not inspected"
+                        .to_string(),
+                    evidence: format!("line {line} (> 8192 bytes)"),
+                });
+            }
+        }
+    }
+    out
+}
+
 /// Analyze a unified diff string with a custom [`Config`] and optional [`Baseline`] ratchet file.
 pub fn analyze_diff_with_config_and_baseline(
     input: &str,
@@ -205,6 +284,7 @@ pub fn analyze_diff_with_config_and_baseline(
 
     let mut raw_findings = analyzer::analyze_files(&files)?;
     raw_findings.extend(collect_deep_findings(&files));
+    raw_findings.extend(collect_diff_hygiene_findings(&files));
 
     let mut suppressed = 0usize;
     let mut findings: Vec<_> = raw_findings

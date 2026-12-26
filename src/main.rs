@@ -1,4 +1,4 @@
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
@@ -321,6 +321,12 @@ fn read_diff_input(cli: &Cli) -> Result<String> {
             .as_deref()
             .context("--base is required when using --head")?;
         let head = cli.head.as_deref().unwrap_or("HEAD");
+        if base.starts_with('-') {
+            bail!("invalid --base revision `{base}`: revisions cannot start with '-'");
+        }
+        if head.starts_with('-') {
+            bail!("invalid --head revision `{head}`: revisions cannot start with '-'");
+        }
         let range = format!("{base}...{head}");
         return run_git_diff(
             &[
@@ -368,16 +374,38 @@ fn write_atomic(path: &Path, content: &str) -> Result<()> {
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     let pid = std::process::id();
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
     let file_name = path
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("testwash.out");
-    let tmp_path = parent.join(format!(".{file_name}.{pid}.tmp"));
+    let mut attempt = 0u32;
+    let (mut file, tmp_path) = loop {
+        let candidate = parent.join(format!(".{file_name}.{pid}.{nanos}.{attempt}.tmp"));
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(f) => break (f, candidate),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists && attempt < 16 => {
+                attempt += 1;
+            }
+            Err(e) => {
+                return Err(e).with_context(|| {
+                    format!(
+                        "failed to create temp output file `{}`",
+                        candidate.display()
+                    )
+                });
+            }
+        }
+    };
 
     let write_res = (|| -> Result<()> {
-        let mut file = File::create(&tmp_path).with_context(|| {
-            format!("failed to create temp output file `{}`", tmp_path.display())
-        })?;
         file.write_all(content.as_bytes()).with_context(|| {
             format!("failed to write temp output file `{}`", tmp_path.display())
         })?;

@@ -1,3 +1,4 @@
+use crate::analyzer::is_test_path;
 use crate::model::Language;
 
 const MAX_LINE_BYTES: usize = 8192;
@@ -33,6 +34,8 @@ pub struct FileDiff {
     pub is_added: bool,
     pub is_binary: bool,
     pub hunks: Vec<Hunk>,
+    /// 1-based line numbers in non-skipped files whose diff line exceeded `MAX_LINE_BYTES`.
+    pub truncated_lines: Vec<usize>,
 }
 
 impl FileDiff {
@@ -66,23 +69,41 @@ fn strip_diff_prefix(path: &str) -> String {
         .to_string()
 }
 
-fn should_skip_path(path: &str) -> bool {
+pub fn is_policy_path(path: &str) -> bool {
     let lower = path.replace('\\', "/").to_ascii_lowercase();
     let filename = lower.rsplit('/').next().unwrap_or(&lower);
-    matches!(
+    filename == "testwash.toml"
+        || filename == ".testwash-baseline.json"
+        || filename == "testwash-baseline.json"
+}
+
+fn should_skip_path(path: &str) -> bool {
+    if is_policy_path(path) {
+        return false;
+    }
+    let lower = path.replace('\\', "/").to_ascii_lowercase();
+    let filename = lower.rsplit('/').next().unwrap_or(&lower);
+    let is_lock_or_minified = matches!(
         filename,
         "cargo.lock" | "package-lock.json" | "pnpm-lock.yaml" | "yarn.lock" | "uv.lock"
     ) || lower.ends_with(".min.js")
         || lower.ends_with(".min.mjs")
         || lower.ends_with(".bundle.js")
         || lower.ends_with(".snap")
-        || lower.contains("/dist/")
-        || lower.contains("/build/")
         || lower.contains("/node_modules/")
-        || lower.starts_with("dist/")
+        || lower.starts_with("node_modules/");
+    if is_lock_or_minified {
+        return true;
+    }
+    // Never skip active test files nested under directories named `build/` or `dist/`.
+    let in_build_or_dist = lower.starts_with("dist/")
         || lower.starts_with("build/")
-        || lower.starts_with("node_modules/")
-        || Language::from_path(path).is_none()
+        || lower.contains("/dist/")
+        || lower.contains("/build/");
+    if in_build_or_dist && !is_test_path(path) {
+        return true;
+    }
+    Language::from_path(path).is_none()
 }
 
 fn parse_hunk_header(line: &str) -> Option<(usize, usize)> {
@@ -159,6 +180,7 @@ pub fn parse_unified_diff(input: &str) -> Vec<FileDiff> {
                 is_added: false,
                 is_binary: false,
                 hunks: Vec::new(),
+                truncated_lines: Vec::new(),
             });
             continue;
         }
@@ -194,6 +216,7 @@ pub fn parse_unified_diff(input: &str) -> Vec<FileDiff> {
                     is_deleted: false,
                     is_binary: false,
                     hunks: Vec::new(),
+                    truncated_lines: Vec::new(),
                 });
             } else if let Some(f) = current_file.as_mut() {
                 let old_p = strip_diff_prefix(path.split('\t').next().unwrap_or(path));
@@ -254,23 +277,31 @@ pub fn parse_unified_diff(input: &str) -> Vec<FileDiff> {
                 .is_some_and(|f| f.is_binary || should_skip_path(f.path()));
 
             if let Some(content) = line.strip_prefix('+') {
-                if !skip_body && content.len() <= MAX_LINE_BYTES {
-                    hunk.lines.push(DiffLine {
-                        kind: LineKind::Added,
-                        old_line: None,
-                        new_line: Some(new_line),
-                        content: content.to_string(),
-                    });
+                if !skip_body {
+                    if content.len() <= MAX_LINE_BYTES {
+                        hunk.lines.push(DiffLine {
+                            kind: LineKind::Added,
+                            old_line: None,
+                            new_line: Some(new_line),
+                            content: content.to_string(),
+                        });
+                    } else if let Some(f) = current_file.as_mut() {
+                        f.truncated_lines.push(new_line);
+                    }
                 }
                 new_line += 1;
             } else if let Some(content) = line.strip_prefix('-') {
-                if !skip_body && content.len() <= MAX_LINE_BYTES {
-                    hunk.lines.push(DiffLine {
-                        kind: LineKind::Removed,
-                        old_line: Some(old_line),
-                        new_line: None,
-                        content: content.to_string(),
-                    });
+                if !skip_body {
+                    if content.len() <= MAX_LINE_BYTES {
+                        hunk.lines.push(DiffLine {
+                            kind: LineKind::Removed,
+                            old_line: Some(old_line),
+                            new_line: None,
+                            content: content.to_string(),
+                        });
+                    } else if let Some(f) = current_file.as_mut() {
+                        f.truncated_lines.push(old_line);
+                    }
                 }
                 old_line += 1;
             } else if let Some(content) = line.strip_prefix(' ') {

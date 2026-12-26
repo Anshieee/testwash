@@ -152,4 +152,16 @@ pub const RULES: &[RuleMeta] = &[
         short_description: "Test file was renamed to a non-test path, dropping it from test discovery",
         default_severity: Severity::Error,
     },
+    RuleMeta {
+        id: "diff/line-truncated",
+        name: "DiffLineTruncated",
+        short_description: "A diff line in a test file exceeded the 8 KiB parser cap and could hide weakenings",
+        default_severity: Severity::Warning,
+    },
+    RuleMeta {
+        id: "diff/policy-modified",
+        name: "PolicyFileModified",
+        short_description: "PR modified testwash.toml or a baseline file (review to ensure checks were not weakened)",
+        default_severity: Severity::Warning,
+    },
 ];

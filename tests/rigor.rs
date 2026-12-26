@@ -698,3 +698,132 @@ index 1111111..2222222 100644
     assert_eq!(clean["decision"], "allow");
     assert_eq!(clean["findings"].as_array().unwrap().len(), 0);
 }
+
+#[test]
+fn redteam_batch1_and_batch2_security_regressions() {
+    // A2: Editing testwash.toml or .testwash-baseline.json emits diff/policy-modified
+    let policy_diff = r#"diff --git a/testwash.toml b/testwash.toml
+index 1111111..2222222 100644
+--- a/testwash.toml
++++ b/testwash.toml
+@@ -1,1 +1,1 @@
+-fail_on = "warning"
++fail_on = "never"
+diff --git a/.testwash-baseline.json b/.testwash-baseline.json
+index 1111111..2222222 100644
+--- a/.testwash-baseline.json
++++ b/.testwash-baseline.json
+@@ -1,1 +1,1 @@
+-{"version": 1, "entries": []}
++{"version": 1, "entries": [{"rule_id": "x", "file": "y", "evidence": "z"}]}
+"#;
+    let rp = analyze_diff(policy_diff).unwrap();
+    assert_eq!(
+        rp.findings
+            .iter()
+            .filter(|f| f.rule_id == "diff/policy-modified")
+            .count(),
+        2,
+        "expected both policy/baseline edits flagged: {:?}",
+        rp.findings
+    );
+
+    // A3: Test file under src/build/ is NOT silently skipped
+    let build_test = r#"diff --git a/src/build/auth_test.go b/src/build/auth_test.go
+index 1111111..2222222 100644
+--- a/src/build/auth_test.go
++++ b/src/build/auth_test.go
+@@ -1,2 +1,3 @@
+ func TestAuth(t *testing.T) {
++    t.Skip("hidden in build dir")
+ }
+"#;
+    let rb = analyze_diff(build_test).unwrap();
+    assert!(rb.findings.iter().any(|f| f.rule_id == "go/added-skip"));
+
+    // A4: Line > 8192 bytes in a test file emits diff/line-truncated warning
+    let long_pad = " ".repeat(9000);
+    let long_diff = format!(
+        "diff --git a/tests/test_pad.py b/tests/test_pad.py\n\
+index 1111111..2222222 100644\n\
+--- a/tests/test_pad.py\n\
++++ b/tests/test_pad.py\n\
+@@ -1,1 +1,2 @@\n\
++assert True #{long_pad}\n"
+    );
+    let rl = analyze_diff(&long_diff).unwrap();
+    assert!(
+        rl.findings
+            .iter()
+            .any(|f| f.rule_id == "diff/line-truncated"),
+        "expected diff/line-truncated warning: {:?}",
+        rl.findings
+    );
+
+    // A5: testwash:allow inside a quoted string URL must NOT suppress a real skip
+    let url_spoof = r#"diff --git a/src/auth.rs b/src/auth.rs
+index 1111111..2222222 100644
+--- a/src/auth.rs
++++ b/src/auth.rs
+@@ -1,2 +1,4 @@
+ #[test]
++let _url = "https://example.com/?testwash:allow";
++#[ignore]
+ fn spoof() {}
+"#;
+    let ru = analyze_diff(url_spoof).unwrap();
+    assert!(
+        ru.findings.iter().any(|f| f.rule_id == "rust/added-ignore"),
+        "quoted URL must not suppress rust/added-ignore: {:?}",
+        ru.findings
+    );
+
+    // A7: Expanded CI bypass patterns
+    let ci_diff = r#"diff --git a/.github/workflows/test.yml b/.github/workflows/test.yml
+index 1111111..2222222 100644
+--- a/.github/workflows/test.yml
++++ b/.github/workflows/test.yml
+@@ -1,1 +1,6 @@
++        continue-on-error: ${{ true }}
++        if: false
++      - run: cargo test || exit 0
++      - run: pytest ; true
++      - run: set +e
+"#;
+    let rc = analyze_diff(ci_diff).unwrap();
+    assert_eq!(
+        rc.findings
+            .iter()
+            .filter(|f| f.rule_id == "ci/workflow-weakened")
+            .count(),
+        5,
+        "expected 5 ci/workflow-weakened findings: {:?}",
+        rc.findings
+    );
+
+    // A10: .test.mts is treated as a test path
+    let mts_diff = r#"diff --git a/src/math.test.mts b/src/math.test.mts
+index 1111111..2222222 100644
+--- a/src/math.test.mts
++++ b/src/math.test.mts
+@@ -1,1 +1,2 @@
++// @ts-ignore
++it("ok", () => {});
+"#;
+    let rm = analyze_diff(mts_diff).unwrap();
+    assert!(rm
+        .findings
+        .iter()
+        .any(|f| f.rule_id == "js/added-suppression"));
+
+    // A13: --base starting with '-' is rejected cleanly with exit 2
+    Command::cargo_bin("testwash")
+        .unwrap()
+        .args(["--base=-output=/tmp/evil"])
+        .assert()
+        .code(2);
+
+    // A14: Oversized glob pattern is rejected cleanly
+    let huge = "a".repeat(600);
+    assert!(Config::from_toml_str(&format!("ignore = [\"{huge}\"]\n")).is_err());
+}

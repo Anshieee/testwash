@@ -9,6 +9,7 @@ use crate::model::{Language, Severity};
 use crate::rules::RULES;
 
 pub const DEFAULT_CONFIG_FILENAME: &str = "testwash.toml";
+const MAX_GLOB_PATTERN_LEN: usize = 512;
 
 pub const DEFAULT_CONFIG_TEMPLATE: &str = r#"# testwash configuration (all fields are optional — delete this file anytime to use defaults)
 
@@ -175,13 +176,18 @@ impl Config {
         }
     }
 
-    /// Validate configured rule keys so typos fail loudly instead of silently doing nothing.
+    /// Validate configured rule keys and glob bounds so typos or oversized patterns fail loudly.
     pub fn validate(&self) -> Result<()> {
         for key in self.rules.keys() {
             if !is_valid_rule_selector(key) {
                 bail!(
                     "unknown rule `{key}` in config (run `testwash --list-rules` to see valid IDs)"
                 );
+            }
+        }
+        for pat in self.include.iter().chain(self.ignore.iter()) {
+            if pat.len() > MAX_GLOB_PATTERN_LEN {
+                bail!("glob pattern exceeds maximum length of {MAX_GLOB_PATTERN_LEN} characters");
             }
         }
         Ok(())
@@ -354,6 +360,9 @@ fn normalize_path(path: &str) -> String {
 
 /// Lightweight glob matcher supporting `*`, `**`, and `?` over normalized forward-slash paths.
 pub fn glob_match(pattern: &str, path: &str) -> bool {
+    if pattern.len() > MAX_GLOB_PATTERN_LEN {
+        return false;
+    }
     let pat_norm = normalize_path(pattern);
     let path_norm = normalize_path(path);
     let pat: Vec<char> = pat_norm.chars().collect();

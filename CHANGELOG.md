@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] - 2026-12-26
+
+### Security
+
+- **`action.yml` checksum verification:** verifies `SHA256SUMS.txt` before extracting or running the downloaded binary (refuses unverified binaries and hard-fails on checksum mismatch).
+- **Policy/baseline tamper detection (`diff/policy-modified`, warning):** flags PR edits to `testwash.toml` or `.testwash-baseline.json` so a PR cannot silently disable its own checks.
+- **Line-padding bypass fix (`diff/line-truncated`, warning):** emits a warning whenever a diff line in a test file exceeds the 8 KiB cap instead of silently dropping it.
+- **Comment-only `testwash:allow` parsing:** quote-aware scanner ensures URLs or strings containing `//` / `#` and `testwash:allow` cannot suppress real findings.
+- **Build/dist test blind-spot fix:** active test files nested under `build/` or `dist/` (e.g., `src/build/auth_test.go`) are no longer silently skipped.
+- **Expanded `ci/workflow-weakened` detection:** catches `continue-on-error: ${{ true }}`, `continue-on-error: yes`, `if: false`, `|| exit 0`, `; true`, `; exit 0`, `|| :`, and `set +e`.
+- **Hardened `write_atomic`:** uses `create_new(true)` with a unique timestamped temp name to prevent symlink-overwrite races in shared directories.
+- **Git revision guard:** rejects `--base` / `--head` values starting with `-`.
+- **Glob pattern length cap:** limits `include`/`ignore` patterns to 512 chars to bound DP memory allocation.
+- **`.test.mts` / `.test.cts` / `.spec.mts` / `.spec.cts`:** added to `is_test_path`.
+
 ## [0.8.0] - 2026-12-26
 
 ### Added
