@@ -47,6 +47,9 @@ pub fn analyze_diff_with_config(input: &str, config: &Config) -> Result<Report> 
             .cmp(&b.file)
             .then_with(|| a.line.cmp(&b.line))
             .then_with(|| a.rule_id.cmp(&b.rule_id))
+            .then_with(|| a.severity.cmp(&b.severity))
+            .then_with(|| a.message.cmp(&b.message))
+            .then_with(|| a.evidence.cmp(&b.evidence))
     });
 
     let summary = Summary::from_findings(&findings, files_scanned);

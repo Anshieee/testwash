@@ -1,6 +1,6 @@
-use std::fs::File;
-use std::io::{self, BufRead, BufReader};
-use std::path::PathBuf;
+use std::fs::{self, File};
+use std::io::{self, BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
 use anyhow::{bail, Context, Result};
@@ -68,6 +68,10 @@ struct Cli {
     /// Output format
     #[arg(long, value_enum, default_value_t = FormatArg::Text)]
     format: FormatArg,
+
+    /// Write output atomically to a file instead of stdout
+    #[arg(long, short = 'o', value_name = "PATH")]
+    output: Option<PathBuf>,
 
     /// Path to a testwash TOML config file (defaults to ./testwash.toml if present)
     #[arg(long, value_name = "PATH", conflicts_with = "no_config")]
@@ -264,6 +268,38 @@ fn print_rules(cfg: &Config) {
     }
 }
 
+fn write_atomic(path: &Path, content: &str) -> Result<()> {
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let pid = std::process::id();
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("testwash.out");
+    let tmp_path = parent.join(format!(".{file_name}.{pid}.tmp"));
+
+    let write_res = (|| -> Result<()> {
+        let mut file = File::create(&tmp_path).with_context(|| {
+            format!("failed to create temp output file `{}`", tmp_path.display())
+        })?;
+        file.write_all(content.as_bytes()).with_context(|| {
+            format!("failed to write temp output file `{}`", tmp_path.display())
+        })?;
+        file.sync_all().ok();
+        drop(file);
+        fs::rename(&tmp_path, path)
+            .with_context(|| format!("failed to move output file to `{}`", path.display()))?;
+        Ok(())
+    })();
+
+    if write_res.is_err() {
+        let _ = fs::remove_file(&tmp_path);
+    }
+    write_res
+}
+
 fn run() -> Result<u8> {
     let cli = Cli::parse();
 
@@ -282,7 +318,12 @@ fn run() -> Result<u8> {
     let diff_text = read_diff_input(&cli)?;
     let report = analyze_diff_with_config(&diff_text, &cfg)?;
     let rendered = render(&report, cli.format.into())?;
-    print!("{rendered}");
+
+    if let Some(output_path) = cli.output.as_deref() {
+        write_atomic(output_path, &rendered)?;
+    } else {
+        print!("{rendered}");
+    }
 
     let failed = cfg.should_fail(report.summary.errors, report.summary.warnings);
     Ok(if failed { 1 } else { 0 })

@@ -201,7 +201,7 @@ runs:
         done
 
         if [ -n "$INPUT_SARIF_FILE" ]; then
-          "$BIN" "${ARGS[@]}" --format sarif > "$INPUT_SARIF_FILE"
+          "$BIN" "${ARGS[@]}" --format sarif --output "$INPUT_SARIF_FILE"
         else
           "$BIN" "${ARGS[@]}" --format "$INPUT_FORMAT"
         fi

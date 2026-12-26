@@ -190,3 +190,54 @@ ignore = ["tests/**"]
     let template = String::from_utf8(out).unwrap();
     Config::from_toml_str(&template).unwrap();
 }
+
+#[test]
+fn parallel_analysis_is_thread_safe_and_byte_deterministic() {
+    use std::sync::Arc;
+    use std::thread;
+    use testwash::output::{render, OutputFormat};
+
+    let cfg = Arc::new(Config::default());
+    let handles: Vec<_> = (0..8)
+        .map(|_| {
+            let cfg = Arc::clone(&cfg);
+            thread::spawn(move || {
+                let report = analyze_diff_with_config(SAMPLE_DIFF, &cfg).unwrap();
+                let json = render(&report, OutputFormat::Json).unwrap();
+                let sarif = render(&report, OutputFormat::Sarif).unwrap();
+                (json, sarif)
+            })
+        })
+        .collect();
+
+    let results: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+    let (first_json, first_sarif) = &results[0];
+    for (json, sarif) in &results[1..] {
+        assert_eq!(json, first_json);
+        assert_eq!(sarif, first_sarif);
+    }
+}
+
+#[test]
+fn cli_atomic_output_flag_writes_file() {
+    let dir = tempdir().unwrap();
+    let out_path = dir.path().join("report.sarif");
+
+    Command::cargo_bin("testwash")
+        .unwrap()
+        .args([
+            "--no-config",
+            "--format",
+            "sarif",
+            "--output",
+            out_path.to_str().unwrap(),
+        ])
+        .write_stdin(SAMPLE_DIFF)
+        .assert()
+        .code(1)
+        .stdout(predicate::str::is_empty());
+
+    let written = fs::read_to_string(&out_path).unwrap();
+    let val: serde_json::Value = serde_json::from_str(&written).unwrap();
+    assert_eq!(val["version"], "2.1.0");
+}

@@ -2,7 +2,7 @@ mod js;
 mod python;
 mod rust;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use anyhow::Result;
 
@@ -32,10 +32,10 @@ impl FileAnalysis {
 
 pub fn analyze_files(files: &[FileDiff]) -> Result<Vec<Finding>> {
     let mut findings = Vec::new();
-    let mut removed_tests_by_lang: HashMap<String, Vec<(String, Finding)>> = HashMap::new();
-    let mut added_tests_by_lang: HashMap<String, Vec<String>> = HashMap::new();
-    let mut removed_asserts_by_lang: HashMap<String, Vec<(String, Finding)>> = HashMap::new();
-    let mut added_asserts_by_lang: HashMap<String, Vec<String>> = HashMap::new();
+    let mut removed_tests_by_lang: BTreeMap<String, Vec<(String, Finding)>> = BTreeMap::new();
+    let mut added_tests_by_lang: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut removed_asserts_by_lang: BTreeMap<String, Vec<(String, Finding)>> = BTreeMap::new();
+    let mut added_asserts_by_lang: BTreeMap<String, Vec<String>> = BTreeMap::new();
 
     for file in files {
         if file.is_binary {
