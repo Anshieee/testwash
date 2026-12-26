@@ -23,6 +23,10 @@ profile = "standard"
 # Set to false to disallow inline bypasses completely. (Defaults to false under "strict".)
 # allow_inline_comments = true
 
+# Optional baseline file for ratchet mode (only fail on newly introduced findings)
+# Generate with: testwash --write-baseline .testwash-baseline.json
+# baseline = ".testwash-baseline.json"
+
 # When should testwash exit with code 1?
 # Options: "warning" (default), "error", or "never" (report-only mode)
 fail_on = "warning"
@@ -137,6 +141,7 @@ pub struct Config {
     pub max_errors: Option<usize>,
     pub max_warnings: Option<usize>,
     pub allow_inline_comments: Option<bool>,
+    pub baseline: Option<String>,
     pub include: Vec<String>,
     pub ignore: Vec<String>,
     pub languages: LanguageConfig,

@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - 2026-12-26
+
+### Added
+
+- **`.pre-commit-hooks.yaml` and `--staged` flag:** run `testwash` directly on staged git changes (`git diff --cached`) on every local commit without shell pipes.
+- **Baseline / ratchet mode (`--baseline`, `--write-baseline`, and `baseline = "..."` in `testwash.toml`):**
+  - Line-number-independent deterministic JSON format (`version: 1`) keyed by `(rule_id, file, normalized_evidence)`.
+  - Multiset matching so duplicate identical weakenings beyond the baselined count still fail CI.
+  - Visible `baselined` count reported in `text`, `markdown`, `html`, and `json` outputs so nothing is ever hidden silently.
+
 ## [0.6.0] - 2026-12-26
 
 ### Added

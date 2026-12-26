@@ -1,10 +1,13 @@
 use std::sync::Arc;
 use std::thread;
 
+use assert_cmd::Command;
+use tempfile::NamedTempFile;
+use testwash::baseline::Baseline;
 use testwash::config::Config;
 use testwash::model::Severity;
 use testwash::output::{render, OutputFormat};
-use testwash::{analyze_diff, analyze_diff_with_config};
+use testwash::{analyze_diff, analyze_diff_with_config, analyze_diff_with_config_and_baseline};
 
 #[test]
 fn expected_value_updates_with_same_subject_are_clean_in_all_languages() {
@@ -506,4 +509,135 @@ index 1111111..2222222 100644
         "expected 4 empty test body findings, got {:?}",
         r.findings
     );
+}
+
+#[test]
+fn baseline_ratchet_matches_moved_lines_and_catches_new_or_duplicate_findings() {
+    let original_diff = r#"diff --git a/tests/test_legacy.py b/tests/test_legacy.py
+index 1111111..2222222 100644
+--- a/tests/test_legacy.py
++++ b/tests/test_legacy.py
+@@ -1,2 +1,3 @@
++@pytest.mark.skip(reason="legacy")
+ def test_legacy():
+     assert True
+"#;
+    let initial = analyze_diff(original_diff).unwrap();
+    assert_eq!(initial.summary.total, 1);
+    let baseline = Baseline::from_findings(&initial.findings);
+
+    // Same finding moved down by 40 lines must still match baseline
+    let moved_diff = r#"diff --git a/tests/test_legacy.py b/tests/test_legacy.py
+index 1111111..2222222 100644
+--- a/tests/test_legacy.py
++++ b/tests/test_legacy.py
+@@ -41,2 +41,3 @@
++@pytest.mark.skip(reason="legacy")
+ def test_legacy():
+     assert True
+"#;
+    let r_moved =
+        analyze_diff_with_config_and_baseline(moved_diff, &Config::default(), Some(&baseline))
+            .unwrap();
+    assert_eq!(r_moved.summary.total, 0);
+    assert_eq!(r_moved.summary.baselined, 1);
+    let text = render(&r_moved, OutputFormat::Text).unwrap();
+    assert!(text.contains("1 baselined"), "got: {text}");
+    let md = render(&r_moved, OutputFormat::Markdown).unwrap();
+    assert!(md.contains("1 baselined"), "got: {md}");
+    let html = render(&r_moved, OutputFormat::Html).unwrap();
+    assert!(html.contains("1 BASELINED"), "got: {html}");
+
+    // Adding a duplicate identical finding must catch the 2nd occurrence (multiset ratchet)
+    let dup_diff = r#"diff --git a/tests/test_legacy.py b/tests/test_legacy.py
+index 1111111..2222222 100644
+--- a/tests/test_legacy.py
++++ b/tests/test_legacy.py
+@@ -1,4 +1,6 @@
++@pytest.mark.skip(reason="legacy")
+ def test_legacy_a():
+     assert True
++@pytest.mark.skip(reason="legacy")
+ def test_legacy_b():
+     assert True
+"#;
+    let r_dup =
+        analyze_diff_with_config_and_baseline(dup_diff, &Config::default(), Some(&baseline))
+            .unwrap();
+    assert_eq!(r_dup.summary.baselined, 1);
+    assert_eq!(r_dup.summary.total, 1);
+    assert_eq!(r_dup.findings[0].rule_id, "python/added-skip");
+}
+
+#[test]
+fn cli_write_baseline_and_ratchet_exit_codes() {
+    let base_diff = r#"diff --git a/tests/test_old.py b/tests/test_old.py
+index 1111111..2222222 100644
+--- a/tests/test_old.py
++++ b/tests/test_old.py
+@@ -1,2 +1,3 @@
++@pytest.mark.skip(reason="old")
+ def test_old():
+     pass
+"#;
+    let new_diff = format!(
+        "{base_diff}diff --git a/tests/test_new.py b/tests/test_new.py\n\
+index 1111111..2222222 100644\n\
+--- a/tests/test_new.py\n\
++++ b/tests/test_new.py\n\
+@@ -1,2 +1,3 @@\n\
++@pytest.mark.skip(reason=\"new\")\n\
+ def test_new():\n\
+     pass\n"
+    );
+
+    let baseline_file = NamedTempFile::new().unwrap();
+    let baseline_path = baseline_file.path().to_path_buf();
+
+    // 1. Write baseline -> exits 0
+    Command::cargo_bin("testwash")
+        .unwrap()
+        .args(["--write-baseline", baseline_path.to_str().unwrap()])
+        .write_stdin(base_diff)
+        .assert()
+        .success();
+
+    // 2. Re-run same diff with --baseline -> exits 0 with visible baselined count
+    let ok_out = Command::cargo_bin("testwash")
+        .unwrap()
+        .args(["--baseline", baseline_path.to_str().unwrap()])
+        .write_stdin(base_diff)
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    assert!(String::from_utf8_lossy(&ok_out).contains("1 baselined"));
+
+    // 3. Run with one new finding -> exits 1, reports only the new finding
+    let fail_out = Command::cargo_bin("testwash")
+        .unwrap()
+        .args([
+            "--baseline",
+            baseline_path.to_str().unwrap(),
+            "--format",
+            "json",
+        ])
+        .write_stdin(new_diff)
+        .assert()
+        .code(1)
+        .get_output()
+        .stdout
+        .clone();
+    let parsed: serde_json::Value = serde_json::from_slice(&fail_out).unwrap();
+    assert_eq!(parsed["summary"]["baselined"], 1);
+    assert_eq!(parsed["summary"]["total"], 1);
+    assert_eq!(parsed["findings"][0]["file"], "tests/test_new.py");
+
+    // 4. --staged conflicts cleanly with --base (exit 2)
+    Command::cargo_bin("testwash")
+        .unwrap()
+        .args(["--staged", "--base", "HEAD"])
+        .assert()
+        .code(2);
 }

@@ -1,0 +1,8 @@
+- id: testwash
+  name: testwash
+  description: Fast, zero-LLM, cross-language test-weakening gate on staged git changes
+  entry: testwash --staged
+  language: system
+  pass_filenames: false
+  types_or: [rust, python, javascript, ts, tsx, go, yaml]
+  stages: [pre-commit]

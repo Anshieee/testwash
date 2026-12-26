@@ -56,7 +56,8 @@ cargo run -- --print-default-config
 - **Public library entry point & deterministic sorting:** [`src/lib.rs`](src/lib.rs)
 - **Unified diff parser (spaces in paths, generated/lockfile skips):** [`src/diff.rs`](src/diff.rs)
 - **Config, wildcards, globs, thresholds:** [`src/config.rs`](src/config.rs)
-- **Rule catalog (22 rules across 4 languages + CI YAML + rename detection):** [`src/rules.rs`](src/rules.rs)
+- **Baseline / ratchet matching (deterministic, line-number independent):** [`src/baseline.rs`](src/baseline.rs)
+- **Rule catalog (24 rules across 4 languages + CI YAML + deep + rename detection):** [`src/rules.rs`](src/rules.rs)
 - **Language analyzers:** [`rust.rs`](src/analyzer/rust.rs), [`python.rs`](src/analyzer/python.rs), [`js.rs`](src/analyzer/js.rs), [`go.rs`](src/analyzer/go.rs), [`ci.rs`](src/analyzer/ci.rs)
 - **Output renderers (`text`, `json`, `sarif`, `html`, `markdown`):** [`src/output.rs`](src/output.rs)
 - **Built-in offline demo diff:** [`src/demo.rs`](src/demo.rs)
@@ -65,7 +66,7 @@ cargo run -- --print-default-config
 
 ## Only External Process Call
 
-The **only** external command `testwash` ever invokes is `git` (`git rev-parse --show-toplevel` and `git diff`) — and only when you explicitly pass `--base` (or `--head`). It passes `--no-ext-diff --no-textconv --no-color` so repository git config cannot hijack it to run arbitrary external commands.
+The **only** external command `testwash` ever invokes is `git` (`git rev-parse --show-toplevel` and `git diff`) — and only when you explicitly pass `--base` (or `--head`) or `--staged`. It passes `--no-ext-diff --no-textconv --no-color` so repository git config cannot hijack it to run arbitrary external commands.
 
 When reading from stdin, a patch file, or `--demo`, `testwash` invokes **zero** external commands.
 

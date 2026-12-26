@@ -29,25 +29,37 @@ fn escape_md_cell(s: &str) -> String {
         .replace('`', "\\`")
 }
 
+fn format_counts_note(suppressed: usize, baselined: usize, markdown: bool) -> String {
+    let mut parts = Vec::new();
+    if suppressed > 0 {
+        if markdown {
+            parts.push(format!("{suppressed} suppressed by `testwash:allow`"));
+        } else {
+            parts.push(format!("{suppressed} suppressed by testwash:allow"));
+        }
+    }
+    if baselined > 0 {
+        parts.push(format!("{baselined} baselined"));
+    }
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", parts.join(", "))
+    }
+}
+
 /// Render a compact, GitHub-PR-comment-ready Markdown summary table.
 fn render_markdown(report: &Report) -> String {
-    let supp_note = if report.summary.suppressed > 0 {
-        format!(
-            " ({} suppressed by `testwash:allow`)",
-            report.summary.suppressed
-        )
-    } else {
-        String::new()
-    };
+    let note = format_counts_note(report.summary.suppressed, report.summary.baselined, true);
     if report.findings.is_empty() {
         return format!(
-            "### testwash: clean\n\n0 findings across {} file(s){supp_note}.\n",
+            "### testwash: clean\n\n0 findings across {} file(s){note}.\n",
             report.summary.files_scanned
         );
     }
 
     let mut out = format!(
-        "### testwash: {} finding(s) ({} error(s), {} warning(s)){supp_note}\n\n",
+        "### testwash: {} finding(s) ({} error(s), {} warning(s)){note}\n\n",
         report.summary.total, report.summary.errors, report.summary.warnings
     );
     out.push_str("| Level | Rule | Location | Message |\n");
@@ -66,17 +78,10 @@ fn render_markdown(report: &Report) -> String {
 }
 
 fn render_text(report: &Report) -> String {
-    let supp_note = if report.summary.suppressed > 0 {
-        format!(
-            " ({} suppressed by testwash:allow)",
-            report.summary.suppressed
-        )
-    } else {
-        String::new()
-    };
+    let note = format_counts_note(report.summary.suppressed, report.summary.baselined, false);
     if report.findings.is_empty() {
         return format!(
-            "testwash: clean (0 findings across {} file(s)){supp_note}\n",
+            "testwash: clean (0 findings across {} file(s)){note}\n",
             report.summary.files_scanned
         );
     }
@@ -93,7 +98,7 @@ fn render_text(report: &Report) -> String {
         ));
     }
     out.push_str(&format!(
-        "\ntestwash: {} finding(s) ({} error(s), {} warning(s)) across {} file(s){supp_note}\n",
+        "\ntestwash: {} finding(s) ({} error(s), {} warning(s)) across {} file(s){note}\n",
         report.summary.total,
         report.summary.errors,
         report.summary.warnings,
@@ -323,7 +328,7 @@ fn render_html(report: &Report) -> String {
   <header>
     <div>
       <h1>[ testwash :: report ]</h1>
-      <div class="sub">OFFLINE STATIC GATE // ZERO LLM // v{version}</div>
+      <div class="sub">OFFLINE STATIC GATE // ZERO LLM // v{version}{counts_sub}</div>
     </div>
     <span class="badge {status_class}">{status_label}</span>
   </header>
@@ -347,6 +352,10 @@ fn render_html(report: &Report) -> String {
 </html>
 "#,
         version = escape_html(&report.version),
+        counts_sub = escape_html(
+            &format_counts_note(report.summary.suppressed, report.summary.baselined, false)
+                .to_ascii_uppercase()
+        ),
         files = report.summary.files_scanned,
         total = report.summary.total,
         errors = report.summary.errors,

@@ -1,4 +1,5 @@
 pub mod analyzer;
+pub mod baseline;
 pub mod config;
 pub mod demo;
 pub mod diff;
@@ -11,6 +12,7 @@ use std::collections::BTreeSet;
 use anyhow::Result;
 
 use crate::analyzer::{is_test_path, normalize_ws};
+use crate::baseline::Baseline;
 use crate::config::Config;
 use crate::diff::{FileDiff, LineKind};
 use crate::model::{Finding, Language, Report, Severity, Summary};
@@ -176,6 +178,15 @@ pub fn analyze_diff(input: &str) -> Result<Report> {
 
 /// Analyze a unified diff string with a custom [`Config`] and return a structured [`Report`].
 pub fn analyze_diff_with_config(input: &str, config: &Config) -> Result<Report> {
+    analyze_diff_with_config_and_baseline(input, config, None)
+}
+
+/// Analyze a unified diff string with a custom [`Config`] and optional [`Baseline`] ratchet file.
+pub fn analyze_diff_with_config_and_baseline(
+    input: &str,
+    config: &Config,
+    baseline: Option<&Baseline>,
+) -> Result<Report> {
     let files: Vec<_> = diff::parse_unified_diff(input)
         .into_iter()
         .filter(|f| {
@@ -223,7 +234,14 @@ pub fn analyze_diff_with_config(input: &str, config: &Config) -> Result<Report> 
             .then_with(|| a.evidence.cmp(&b.evidence))
     });
 
-    let summary = Summary::from_findings_with_suppressed(&findings, files_scanned, suppressed);
+    let (findings, baselined) = if let Some(b) = baseline {
+        b.filter_findings(findings)
+    } else {
+        (findings, 0)
+    };
+
+    let summary =
+        Summary::from_findings_with_counts(&findings, files_scanned, suppressed, baselined);
     Ok(Report {
         version: env!("CARGO_PKG_VERSION").to_string(),
         summary,

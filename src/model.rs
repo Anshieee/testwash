@@ -93,17 +93,28 @@ pub struct Summary {
     pub warnings: usize,
     #[serde(default)]
     pub suppressed: usize,
+    #[serde(default)]
+    pub baselined: usize,
 }
 
 impl Summary {
     pub fn from_findings(findings: &[Finding], files_scanned: usize) -> Self {
-        Self::from_findings_with_suppressed(findings, files_scanned, 0)
+        Self::from_findings_with_counts(findings, files_scanned, 0, 0)
     }
 
     pub fn from_findings_with_suppressed(
         findings: &[Finding],
         files_scanned: usize,
         suppressed: usize,
+    ) -> Self {
+        Self::from_findings_with_counts(findings, files_scanned, suppressed, 0)
+    }
+
+    pub fn from_findings_with_counts(
+        findings: &[Finding],
+        files_scanned: usize,
+        suppressed: usize,
+        baselined: usize,
     ) -> Self {
         let mut errors = 0;
         let mut warnings = 0;
@@ -119,6 +130,7 @@ impl Summary {
             errors,
             warnings,
             suppressed,
+            baselined,
         }
     }
 }

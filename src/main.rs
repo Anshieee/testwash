@@ -5,7 +5,8 @@ use std::process::{Command, ExitCode, Stdio};
 
 use anyhow::{bail, Context, Result};
 use clap::{Parser, ValueEnum};
-use testwash::analyze_diff_with_config;
+use testwash::analyze_diff_with_config_and_baseline;
+use testwash::baseline::Baseline;
 use testwash::config::{
     is_valid_rule_selector, Config, FailOn, Profile, RuleMode, DEFAULT_CONFIG_TEMPLATE,
 };
@@ -88,6 +89,18 @@ struct Cli {
     /// Head git revision for diffing (defaults to HEAD when --base is set)
     #[arg(long, value_name = "REV")]
     head: Option<String>,
+
+    /// Scan staged git changes (`git diff --cached`), ideal for pre-commit hooks
+    #[arg(long)]
+    staged: bool,
+
+    /// Path to a baseline JSON file (only newly introduced findings are reported)
+    #[arg(long, value_name = "PATH", conflicts_with = "write_baseline")]
+    baseline: Option<PathBuf>,
+
+    /// Write current findings to a deterministic baseline JSON file and exit 0
+    #[arg(long, value_name = "PATH")]
+    write_baseline: Option<PathBuf>,
 
     /// Output format
     #[arg(long, value_enum, default_value_t = FormatArg::Text)]
@@ -243,7 +256,60 @@ fn find_git_root() -> Option<String> {
     }
 }
 
+fn run_git_diff(args: &[&str], label: &str) -> Result<String> {
+    let mut cmd = Command::new("git");
+    if let Some(root) = find_git_root() {
+        cmd.arg("-C").arg(root);
+    }
+    let mut child = cmd
+        .args(args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .context("failed to execute `git diff`")?;
+
+    let stdout = child
+        .stdout
+        .take()
+        .context("failed to capture git stdout")?;
+    let text = read_lossy_utf8(BufReader::new(stdout), DEFAULT_MAX_DIFF_BYTES)?;
+    let output = child
+        .wait_with_output()
+        .context("failed to wait for `git diff`")?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let hint = if stderr.contains("unknown revision")
+            || stderr.contains("ambiguous argument")
+            || stderr.contains("bad revision")
+        {
+            " (hint: in CI, set `fetch-depth: 0` on actions/checkout)"
+        } else {
+            ""
+        };
+        bail!("`{label}` failed: {}{hint}", stderr.trim());
+    }
+    Ok(text)
+}
+
 fn read_diff_input(cli: &Cli) -> Result<String> {
+    if cli.staged {
+        if cli.diff_file.is_some() || cli.base.is_some() || cli.head.is_some() {
+            bail!("cannot combine --staged with a diff file path or --base/--head");
+        }
+        return run_git_diff(
+            &[
+                "diff",
+                "--cached",
+                "--unified=3",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--no-color",
+            ],
+            "git diff --cached",
+        );
+    }
+
     if cli.base.is_some() || cli.head.is_some() {
         if cli.diff_file.is_some() {
             bail!("cannot combine a diff file path with --base/--head");
@@ -254,46 +320,17 @@ fn read_diff_input(cli: &Cli) -> Result<String> {
             .context("--base is required when using --head")?;
         let head = cli.head.as_deref().unwrap_or("HEAD");
         let range = format!("{base}...{head}");
-        let mut cmd = Command::new("git");
-        if let Some(root) = find_git_root() {
-            cmd.arg("-C").arg(root);
-        }
-        let mut child = cmd
-            .args([
+        return run_git_diff(
+            &[
                 "diff",
                 "--unified=3",
                 "--no-ext-diff",
                 "--no-textconv",
                 "--no-color",
                 &range,
-            ])
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .context("failed to execute `git diff`")?;
-
-        let stdout = child
-            .stdout
-            .take()
-            .context("failed to capture git stdout")?;
-        let text = read_lossy_utf8(BufReader::new(stdout), DEFAULT_MAX_DIFF_BYTES)?;
-        let output = child
-            .wait_with_output()
-            .context("failed to wait for `git diff`")?;
-
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            let hint = if stderr.contains("unknown revision")
-                || stderr.contains("ambiguous argument")
-                || stderr.contains("bad revision")
-            {
-                " (hint: in CI, set `fetch-depth: 0` on actions/checkout)"
-            } else {
-                ""
-            };
-            bail!("`git diff {range}` failed: {}{hint}", stderr.trim());
-        }
-        return Ok(text);
+            ],
+            &format!("git diff {range}"),
+        );
     }
 
     match cli.diff_file.as_deref() {
@@ -375,7 +412,35 @@ fn run() -> Result<u8> {
     } else {
         read_diff_input(&cli)?
     };
-    let report = analyze_diff_with_config(&diff_text, &cfg)?;
+
+    if let Some(write_path) = cli.write_baseline.as_deref() {
+        let report = analyze_diff_with_config_and_baseline(&diff_text, &cfg, None)?;
+        let baseline = Baseline::from_findings(&report.findings);
+        let json = baseline.to_json_pretty()?;
+        write_atomic(write_path, &json)?;
+        println!(
+            "testwash: wrote {} baseline entr{} to {}",
+            baseline.entries.len(),
+            if baseline.entries.len() == 1 {
+                "y"
+            } else {
+                "ies"
+            },
+            write_path.display()
+        );
+        return Ok(0);
+    }
+
+    let baseline_path = cli
+        .baseline
+        .clone()
+        .or_else(|| cfg.baseline.as_ref().map(PathBuf::from));
+    let baseline = match baseline_path.as_deref() {
+        Some(path) => Some(Baseline::from_file(path)?),
+        None => None,
+    };
+
+    let report = analyze_diff_with_config_and_baseline(&diff_text, &cfg, baseline.as_ref())?;
     let rendered = render(&report, cli.format.into())?;
 
     if let Some(output_path) = cli.output.as_deref() {

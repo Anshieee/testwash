@@ -72,6 +72,13 @@ testwash --base origin/main --head HEAD
 # Pipe a diff from stdin
 git diff | testwash
 
+# Scan staged git changes (ideal for local commits / pre-commit hooks)
+testwash --staged
+
+# Baseline / ratchet mode: record existing findings, then fail only on new ones
+testwash --write-baseline .testwash-baseline.json --base origin/main --head HEAD
+testwash --baseline .testwash-baseline.json --base origin/main --head HEAD
+
 # Read from a patch file and emit SARIF v2.1.0
 testwash --format sarif pr.patch > testwash.sarif
 
@@ -146,16 +153,28 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
   with:
     fetch-depth: 0
 
-- uses: Echolonius/testwash@v0.6.0
+- uses: Echolonius/testwash@v0.7.0
   with:
     format: sarif
     sarif-file: testwash.sarif
 ```
 
+### pre-commit hook (local commits)
+
+After installing `testwash` (`install.sh`, `install.ps1`, or `cargo install testwash`), add this to `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+  - repo: https://github.com/Echolonius/testwash
+    rev: v0.7.0
+    hooks:
+      - id: testwash
+```
+
 ### Post findings as a PR comment (Markdown)
 
 ```yaml
-- uses: Echolonius/testwash@v0.6.0
+- uses: Echolonius/testwash@v0.7.0
   id: tw
   continue-on-error: true
   with:
