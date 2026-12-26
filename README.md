@@ -182,7 +182,7 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
   with:
     fetch-depth: 0
 
-- uses: Echolonius/testwash@v0.15.0
+- uses: Echolonius/testwash@v0.16.0
   with:
     format: sarif
     sarif-file: testwash.sarif
@@ -195,7 +195,7 @@ After installing `testwash` (`install.sh`, `install.ps1`, or `cargo install test
 ```yaml
 repos:
   - repo: https://github.com/Echolonius/testwash
-    rev: v0.15.0
+    rev: v0.16.0
     hooks:
       - id: testwash
 ```
@@ -203,7 +203,7 @@ repos:
 ### Post findings as a PR comment (Markdown)
 
 ```yaml
-- uses: Echolonius/testwash@v0.15.0
+- uses: Echolonius/testwash@v0.16.0
   id: tw
   continue-on-error: true
   with:

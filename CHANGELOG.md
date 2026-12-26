@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.16.0] - 2026-12-26
+
+### Added
+
+- **Semantic policy-weakening rule (`diff/policy-weakened`, `src/policy_diff.rs`):** non-suppressible error rule that inspects `testwash.toml` diffs semantically — flags downgraded `profile` (including deleted `profile = "strict"`), loosened `fail_on`, re-enabled/deleted `allow_inline_comments`, raised/removed `max_errors`/`max_warnings` (including TOML numeric underscores like `1_000`), disabled `[languages]` (and dotted `languages.*`), weakened/disabled `[rules]` (and dotted `rules.*`), added `ignore` globs, and deleted or renamed-away policy/baseline files. Comments, whitespace, tightening edits, and removed `ignore` globs stay clean.
+- **Deterministic verification receipt (`--receipt <PATH>`, `src/receipt.rs`):** writes a timestamp-free, atomically created JSON evidence artifact on both pass and fail runs (`schema_version: 1`, `policy_sha256`, `diff_sha256`, finding counters, `policy_modified`, `policy_weakened`, `ci_weakened`, `verdict`) using a pure-Rust, zero-allocation streaming FIPS 180-4 SHA-256 implementation (**0 new dependencies**).
+- **Incoming PR validation checklist (`docs/OPERATIONS.md`):** documented maintainer hygiene for untrusted diffs/issues (no blind execution, hidden Unicode/bidi screening, self-gating with `testwash`, reproducible local verification).
+
+### Changed
+
+- **CI workflow weakening (`src/analyzer/ci.rs`):** now also catches Maven test-skip flags (`-DskipTests`, `-Dmaven.test.skip=true`).
+- **Expanded Ruby & PHP real-world audit (`benchmarks/manifest.json`, closes #10):** audited 20 additional real merged OSS PRs (`rubocop/rubocop` 10/10 clean, `sebastianbergmann/phpunit` 4/4 clean, `laravel/framework` 5/6 clean + 1 genuine `php/added-skip` catch on `#63076`, **0 false positives**). Manifest now pins **80 patches** (14 checked-in adversarial + 66 external OSS PRs).
+
 ## [0.15.0] - 2026-12-26
 
 ### Added

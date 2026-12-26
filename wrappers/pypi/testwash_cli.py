@@ -13,7 +13,7 @@ import urllib.request
 import zipfile
 
 REPO = "Echolonius/testwash"
-DEFAULT_VERSION = "0.15.0"
+DEFAULT_VERSION = "0.16.0"
 
 
 def resolve_asset() -> tuple[str, str]:
