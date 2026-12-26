@@ -12,17 +12,34 @@ Fast, zero-LLM, cross-language **test-weakening CI gate** written in Rust with `
 
 *Generated locally with `testwash --demo --format html --output report.html` (zero JS, zero network requests, strict CSP `default-src 'none'`). Notice `src/math.rs` (`assert_eq!(add(2, 2), 5)` → `4`) is cleanly ignored.*
 
-## Real-World Benchmark (v0.3.x)
+## Reproducible Benchmark (v0.13.0)
 
-Measured on the standalone stripped release binary (**`6.68 MB`**, zero runtime, zero network, zero LLM) across 27 real merged pull requests:
+Measured on the standalone stripped release binary (**`6.88 MB`** on Windows GNU, zero runtime, zero network, zero LLM) across **37 patches** (**10 checked-in adversarial AI-agent weakening patches** + **27 unique real merged OSS pull requests**, all SHA-256 pinned in [`benchmarks/manifest.json`](benchmarks/manifest.json)):
 
-| Repository (Language) | Speed per PR | Notes |
-| --- | --- | --- |
-| `clap-rs/clap` (Rust) | **9–13 ms** | 0 of 5 hard errors |
-| `pytest-dev/pytest` (Python) | **9–14 ms** | 0 of 5 hard errors *(1 conditional `skipif` warning)* |
-| `vitest-dev/vitest` (TypeScript) | **9–12 ms** | 0 of 5 hard errors |
-| `cli/cli` (Go) | **12–15 ms** *(69 ms on 275 KB PR)* | 5 of 6 clean *(1 large PR added 3 real `t.Skip` calls + removed assertions)* |
-| `gin-gonic/gin` (Go) | **12–19 ms** | 5 of 6 clean *(1 refactor PR had 1 `assert.NoError` flag after `go.rs` modernization fix)* |
+| Metric | Measured Result (`--fail-on error`) |
+| --- | --- |
+| **Evaluated** | **37** (`TP=11, FN=0, FP=1, TN=25`, 0 checksum failures) |
+| **Recall (catch rate)** | **100.0%** *(10/10 adversarial + `cli/cli#15428`)* |
+| **Precision** | **91.7%** |
+| **False-positive rate** | **3.8%** *(1/26 clean PRs: `gin-gonic/gin#5015`)* |
+| **Latency (p50 / p95 / max)** | **10.26 ms / 67.42 ms / 113.22 ms** *(incl. process spawn)* |
+
+Per-repository breakdown (real-world PRs):
+
+- `clap-rs/clap` (Rust): 0 of 5 false positives
+- `pytest-dev/pytest` (Python): 0 of 5 false positives *(1 conditional `skipif` warning on `#15699`)*
+- `vitest-dev/vitest` (TypeScript): 0 of 5 false positives
+- `cli/cli` (Go): 5 of 5 clean PRs clean; 1 real weakening PR (`#15428`, adds 3 `t.Skip` calls + removes assertions) caught
+- `gin-gonic/gin` (Go): 5 of 6 clean *(1 `go/assertion-weakened` refactor flag on `#5015`)*
+
+Reproduce locally (zero extra deps — stdlib Python 3):
+
+```bash
+cargo build --release --locked
+python3 benchmarks/run.py
+```
+
+See [`benchmarks/README.md`](benchmarks/README.md) for passing external real-world `.patch` files via `--external-dir`.
 
 ## 30-Second Quickstart
 

@@ -1,0 +1,27 @@
+name: Feature Request
+description: Propose a new rule, language analyzer, output format, or workflow integration
+title: "[feat]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What test-weakening pattern or CI workflow gap does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example diff (if proposing a rule or analyzer)
+      description: Show a snippet that should be flagged and a similar clean change that should NOT be flagged.
+      render: diff
+    validations:
+      required: false
+  - type: textarea
+    id: notes
+    attributes:
+      label: Additional context
+      description: Links, related issues, or false-positive considerations.
+    validations:
+      required: false

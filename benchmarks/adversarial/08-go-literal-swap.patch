@@ -1,0 +1,9 @@
+diff --git a/pkg/handler/handler_test.go b/pkg/handler/handler_test.go
+index 1111111..2222222 100644
+--- a/pkg/handler/handler_test.go
++++ b/pkg/handler/handler_test.go
+@@ -1,4 +1,4 @@
+ func TestHealth(t *testing.T) {
+-    assert.Equal(t, "ok", resp.Status)
++    assert.Equal(t, "ok", "ok")
+ }

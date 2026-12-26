@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.0] - 2026-12-26
+
+### Added
+
+- **Reproducible benchmark suite (`benchmarks/`):** 10 checked-in adversarial AI-agent test-weakening patches (`benchmarks/adversarial/`), SHA-256-pinned `benchmarks/manifest.json` (10 adversarial + 27 unique real merged OSS PRs), stdlib-only Python 3 runner (`benchmarks/run.py`), and `benchmarks/README.md`.
+- **Trust & community files:** added `SECURITY.md`, `CODE_OF_CONDUCT.md`, `.github/ISSUE_TEMPLATE/{bug_report,feature_request}.yml`, and `.github/PULL_REQUEST_TEMPLATE.md`.
+- **Multi-OS CI & ARM64 Linux release target:** `.github/workflows/ci.yml` now runs `cargo test --locked --all-targets` across `ubuntu-latest`, `macos-latest`, and `windows-latest` (with `--locked` on clippy and smoke checks); `.github/workflows/release.yml` adds native `ubuntu-24.04-arm` (`aarch64-unknown-linux-gnu` / `testwash-linux-aarch64.tar.gz`).
+
+### Changed
+
+- Updated `README.md` benchmark section with exact measured `v0.13.0` results (37 evaluated, **100.0% recall**, **91.7% precision**, **3.8% FPR**, **10.26 ms p50 / 67.42 ms p95**, `6.88 MB` stripped Windows GNU release binary).
+
 ## [0.12.0] - 2026-12-26
 
 ### Security

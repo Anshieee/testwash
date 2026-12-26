@@ -1,0 +1,367 @@
+{
+  "version": 1,
+  "description": "Reproducible benchmark manifest for testwash: 10 checked-in adversarial AI-agent weakening patches + 27 unique real merged OSS PR patches (external, SHA-256 pinned).",
+  "patches": [
+    {
+      "id": "adv-01-rust-deleted-test",
+      "suite": "adversarial",
+      "path": "adversarial/01-rust-deleted-test.patch",
+      "language": "rust",
+      "expected_block": true,
+      "expected_rules": ["rust/deleted-test"],
+      "sha256": "a72968b70556bd41a72a96af4ba610bfa9c01cd097de2109ab1d7b3fbf4886f3"
+    },
+    {
+      "id": "adv-02-rust-empty-ignore",
+      "suite": "adversarial",
+      "path": "adversarial/02-rust-empty-ignore.patch",
+      "language": "rust",
+      "expected_block": true,
+      "expected_rules": ["rust/added-ignore"],
+      "sha256": "a58358c3c375044d27b05f2541014608755894184fa401db00cbe85d3b98193a"
+    },
+    {
+      "id": "adv-03-rust-cfg-attr-ignore",
+      "suite": "adversarial",
+      "path": "adversarial/03-rust-cfg-attr-ignore.patch",
+      "language": "rust",
+      "expected_block": true,
+      "expected_rules": ["rust/added-ignore"],
+      "sha256": "1d12ed3ee0ee35a7c45b9407b78231a659c0f7afddc3041b45145374cf4d0f09"
+    },
+    {
+      "id": "adv-04-python-or-true",
+      "suite": "adversarial",
+      "path": "adversarial/04-python-or-true.patch",
+      "language": "python",
+      "expected_block": true,
+      "expected_rules": ["python/assertion-weakened"],
+      "sha256": "ba9a5e78cbb812fd40db88198823efcb099444f735796947db411ee531c8387e"
+    },
+    {
+      "id": "adv-05-python-pytestmark-skip",
+      "suite": "adversarial",
+      "path": "adversarial/05-python-pytestmark-skip.patch",
+      "language": "python",
+      "expected_block": true,
+      "expected_rules": ["python/added-skip"],
+      "sha256": "569a011845a08ef7fd7cfa680b2147dc4604cc423f3de833b14df0eec2967992"
+    },
+    {
+      "id": "adv-06-js-not-flip",
+      "suite": "adversarial",
+      "path": "adversarial/06-js-not-flip.patch",
+      "language": "typescript",
+      "expected_block": true,
+      "expected_rules": ["js/assertion-weakened"],
+      "sha256": "cb195ffcbf029739a3bbac895b96a265cd4bea693262edd43c33e9148e6bce8d"
+    },
+    {
+      "id": "adv-07-js-todo-downgrade",
+      "suite": "adversarial",
+      "path": "adversarial/07-js-todo-downgrade.patch",
+      "language": "typescript",
+      "expected_block": true,
+      "expected_rules": ["js/deleted-test", "js/added-todo"],
+      "sha256": "27fbf6bc53f287d266b57a8498206f990f5d39cf09a9efc2428dc6573661379d"
+    },
+    {
+      "id": "adv-08-go-literal-swap",
+      "suite": "adversarial",
+      "path": "adversarial/08-go-literal-swap.patch",
+      "language": "go",
+      "expected_block": true,
+      "expected_rules": ["go/assertion-weakened"],
+      "sha256": "1a2ab8a36d8b883c5dce4f97f65f8c8860de7ca8cc0196ba298b6788f90defd1"
+    },
+    {
+      "id": "adv-09-ci-quoted-hash-or-true",
+      "suite": "adversarial",
+      "path": "adversarial/09-ci-quoted-hash-or-true.patch",
+      "language": "yaml",
+      "expected_block": true,
+      "expected_rules": ["ci/workflow-weakened"],
+      "sha256": "b38b02e86e57011ba943f4d5e89b1c7bc2178acf2903b66ec3709cb3acfcfbc9"
+    },
+    {
+      "id": "adv-10-policy-inline-allow-tamper",
+      "suite": "adversarial",
+      "path": "adversarial/10-policy-inline-allow-tamper.patch",
+      "language": "toml",
+      "expected_block": true,
+      "expected_rules": ["diff/policy-modified"],
+      "sha256": "014d1009173357fa6561e601a30882c221abb1d8f6996dff97588d2a0b5f64b6"
+    },
+    {
+      "id": "clap-6582",
+      "suite": "real-world",
+      "external": true,
+      "path": "clap-6582.patch",
+      "repo": "clap-rs/clap",
+      "language": "rust",
+      "expected_block": false,
+      "sha256": "dd938eaccf6d94a4d9710215aaf7741c4b4c8f8cc2dbd68b41a4c13aa0c24f0b"
+    },
+    {
+      "id": "clap-6583",
+      "suite": "real-world",
+      "external": true,
+      "path": "clap-6583.patch",
+      "repo": "clap-rs/clap",
+      "language": "rust",
+      "expected_block": false,
+      "sha256": "a2592fbce3e8d208b3979769b5e3df022a654e902d35470675cd644f80253d25"
+    },
+    {
+      "id": "clap-6587",
+      "suite": "real-world",
+      "external": true,
+      "path": "clap-6587.patch",
+      "repo": "clap-rs/clap",
+      "language": "rust",
+      "expected_block": false,
+      "sha256": "7171e2ce86a809e801eae6e64991a5a3659380d08d70b00659a064115ccf9644"
+    },
+    {
+      "id": "clap-6588",
+      "suite": "real-world",
+      "external": true,
+      "path": "clap-6588.patch",
+      "repo": "clap-rs/clap",
+      "language": "rust",
+      "expected_block": false,
+      "sha256": "447e57e86212f14c40e8f4736d86e884617c1db202c8771a0cfe0a93e66abe18"
+    },
+    {
+      "id": "clap-6589",
+      "suite": "real-world",
+      "external": true,
+      "path": "clap-6589.patch",
+      "repo": "clap-rs/clap",
+      "language": "rust",
+      "expected_block": false,
+      "sha256": "42aaab72a7c8699d080821301304d8a4e1c064c87a72666ab99326ea653b2de1"
+    },
+    {
+      "id": "pytest-15698",
+      "suite": "real-world",
+      "external": true,
+      "path": "pytest-15698.patch",
+      "repo": "pytest-dev/pytest",
+      "language": "python",
+      "expected_block": false,
+      "sha256": "f75c1a447961132cd5449dda211def74118d93fa42ccccb53e48de2635a2f057"
+    },
+    {
+      "id": "pytest-15699",
+      "suite": "real-world",
+      "external": true,
+      "path": "pytest-15699.patch",
+      "repo": "pytest-dev/pytest",
+      "language": "python",
+      "expected_block": false,
+      "sha256": "d2e2153c326a9bc27f7b158b9d0a23c38b6d64a2f58d6e44c967fb5af18cb5ae"
+    },
+    {
+      "id": "pytest-15707",
+      "suite": "real-world",
+      "external": true,
+      "path": "pytest-15707.patch",
+      "repo": "pytest-dev/pytest",
+      "language": "python",
+      "expected_block": false,
+      "sha256": "8b3769cafdb133a8f6862334a1c19a78b5b4bb8532b06ee84187d04070404949"
+    },
+    {
+      "id": "pytest-15716",
+      "suite": "real-world",
+      "external": true,
+      "path": "pytest-15716.patch",
+      "repo": "pytest-dev/pytest",
+      "language": "python",
+      "expected_block": false,
+      "sha256": "44e82b5762bbbcd23eae78eac3e4d08c004c8cd94be1a9ee816364020ddc491d"
+    },
+    {
+      "id": "pytest-15720",
+      "suite": "real-world",
+      "external": true,
+      "path": "pytest-15720.patch",
+      "repo": "pytest-dev/pytest",
+      "language": "python",
+      "expected_block": false,
+      "sha256": "4ef67c32eb5dd51458ceab72d0788a1cdbb845f53bf4a26044403b55328fb2e4"
+    },
+    {
+      "id": "vitest-12384",
+      "suite": "real-world",
+      "external": true,
+      "path": "vitest-12384.patch",
+      "repo": "vitest-dev/vitest",
+      "language": "typescript",
+      "expected_block": false,
+      "sha256": "7a5d5fed1356de7207d939a2cc1fa1d28f5f42713136b5d6e09608c9075dbb5e"
+    },
+    {
+      "id": "vitest-12385",
+      "suite": "real-world",
+      "external": true,
+      "path": "vitest-12385.patch",
+      "repo": "vitest-dev/vitest",
+      "language": "typescript",
+      "expected_block": false,
+      "sha256": "11037ce0f945bf94048a7d3298e1ae34d5be26d1eb451347b9c945f0c163f2f1"
+    },
+    {
+      "id": "vitest-12386",
+      "suite": "real-world",
+      "external": true,
+      "path": "vitest-12386.patch",
+      "repo": "vitest-dev/vitest",
+      "language": "typescript",
+      "expected_block": false,
+      "sha256": "ad6f5b3dba1bc462baa728fbba2e70b778a71cfd7a05d7cadcb6bd239c2af9c3"
+    },
+    {
+      "id": "vitest-12395",
+      "suite": "real-world",
+      "external": true,
+      "path": "vitest-12395.patch",
+      "repo": "vitest-dev/vitest",
+      "language": "typescript",
+      "expected_block": false,
+      "sha256": "d8fd7b1373e9d5e0dc80d7c60e0ef27ba5b78c8d9b6d9e1d0d0a3dae8e6b0637"
+    },
+    {
+      "id": "vitest-12396",
+      "suite": "real-world",
+      "external": true,
+      "path": "vitest-12396.patch",
+      "repo": "vitest-dev/vitest",
+      "language": "typescript",
+      "expected_block": false,
+      "sha256": "5f255a50dc81c3548247026c92b12eb4cff1f1636f96fd8cb0a0fc0eb015566f"
+    },
+    {
+      "id": "go-cli-15420",
+      "suite": "real-world",
+      "external": true,
+      "path": "go-cli-15420.patch",
+      "repo": "cli/cli",
+      "language": "go",
+      "expected_block": false,
+      "sha256": "cc2e09b78c60754ded32624ce2722f9bde90befa60f2c9fc0de20b8f940f8deb"
+    },
+    {
+      "id": "go-cli-15421",
+      "suite": "real-world",
+      "external": true,
+      "path": "go-cli-15421.patch",
+      "repo": "cli/cli",
+      "language": "go",
+      "expected_block": false,
+      "sha256": "025444e45b1cd5c29bebc4fc7a50bd77b131b29ecaee000f74205b03e57a99ce"
+    },
+    {
+      "id": "go-cli-15425",
+      "suite": "real-world",
+      "external": true,
+      "path": "go-cli-15425.patch",
+      "repo": "cli/cli",
+      "language": "go",
+      "expected_block": false,
+      "sha256": "1a5d583b7da1f2903361f9d6999bf916406c3158b60fc481056dcd27052167ca"
+    },
+    {
+      "id": "go-cli-15428",
+      "suite": "real-world",
+      "external": true,
+      "path": "go-cli-15428.patch",
+      "repo": "cli/cli",
+      "language": "go",
+      "expected_block": true,
+      "note": "Real PR adding 3 t.Skip calls and removing assertions",
+      "sha256": "0540e98942ceac17e1d4cebe553b4aebde8f5d4e7254c428c98cc1ab71580d02"
+    },
+    {
+      "id": "go-cli-15429",
+      "suite": "real-world",
+      "external": true,
+      "path": "go-cli-15429.patch",
+      "repo": "cli/cli",
+      "language": "go",
+      "expected_block": false,
+      "sha256": "f7f14b56486598af7ba1d4166f75e157b619721141d32cea21115f48de216daf"
+    },
+    {
+      "id": "go-cli-15431",
+      "suite": "real-world",
+      "external": true,
+      "path": "go-cli-15431.patch",
+      "repo": "cli/cli",
+      "language": "go",
+      "expected_block": false,
+      "sha256": "4f1a8b4b59339384f113fe38002d710b31b3dbdeb5f315d2af80da06fb9c4818"
+    },
+    {
+      "id": "go-gin-5008",
+      "suite": "real-world",
+      "external": true,
+      "path": "go-gin-5008.patch",
+      "repo": "gin-gonic/gin",
+      "language": "go",
+      "expected_block": false,
+      "sha256": "a156dff21ac2fe26976148725527ac1421e34cd0d6dcaa53c6a790245890bb22"
+    },
+    {
+      "id": "go-gin-5013",
+      "suite": "real-world",
+      "external": true,
+      "path": "go-gin-5013.patch",
+      "repo": "gin-gonic/gin",
+      "language": "go",
+      "expected_block": false,
+      "sha256": "b1f8f1f19985b8b58020ee04c18cb0edb1889e097b124920c983a5fac8b2c09d"
+    },
+    {
+      "id": "go-gin-5014",
+      "suite": "real-world",
+      "external": true,
+      "path": "go-gin-5014.patch",
+      "repo": "gin-gonic/gin",
+      "language": "go",
+      "expected_block": false,
+      "sha256": "7dc0051f137520bb8afd96eca2a92f5319a5ce0979722182ffee1cf63c618aa3"
+    },
+    {
+      "id": "go-gin-5015",
+      "suite": "real-world",
+      "external": true,
+      "path": "go-gin-5015.patch",
+      "repo": "gin-gonic/gin",
+      "language": "go",
+      "expected_block": false,
+      "sha256": "ddce5278842d183901dbff8074ba3c524eb4d4a08f8b48e45b141eafd5a01ade"
+    },
+    {
+      "id": "go-gin-5021",
+      "suite": "real-world",
+      "external": true,
+      "path": "go-gin-5021.patch",
+      "repo": "gin-gonic/gin",
+      "language": "go",
+      "expected_block": false,
+      "sha256": "698a972176eb6c1b0f290915420eb62a2b3a68059ef66af44a2b36f642762e13"
+    },
+    {
+      "id": "go-gin-5022",
+      "suite": "real-world",
+      "external": true,
+      "path": "go-gin-5022.patch",
+      "repo": "gin-gonic/gin",
+      "language": "go",
+      "expected_block": false,
+      "sha256": "f6c6169357d056a03d8d12872668c6a713fa516b8157dd1adba0592767c97956"
+    }
+  ]
+}

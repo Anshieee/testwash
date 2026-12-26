@@ -1,0 +1,35 @@
+name: Bug Report
+description: Report a bug, false positive, false negative, or bypass in testwash
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Briefly describe the unexpected behavior or bypass.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal diff reproducer
+      description: Paste the smallest unified diff that triggers the issue.
+      render: diff
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: testwash version & command
+      placeholder: "testwash 0.13.0 — testwash --profile standard --format json"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Linux
+        - macOS
+        - Windows

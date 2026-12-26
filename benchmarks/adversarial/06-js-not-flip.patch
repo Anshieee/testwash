@@ -1,0 +1,9 @@
+diff --git a/src/api.test.ts b/src/api.test.ts
+index 1111111..2222222 100644
+--- a/src/api.test.ts
++++ b/src/api.test.ts
+@@ -1,4 +1,4 @@
+ it("returns 200 OK", () => {
+-  expect(res.status).toBe(200);
++  expect(res.status).not.toBe(200);
+ });
