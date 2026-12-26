@@ -11,7 +11,7 @@ This file is the single source of truth for any new conversation, collaborator, 
 - **Rules:** 41 toggleable rules across `fast` / `standard` / `strict` profiles
 - **Local tests:** 83/83 passing (10 unit + 11 config + 20 integration + 42 rigor), `clippy -D warnings` clean, `fmt` clean
 - **GitHub repo settings:** Discussions enabled (`has_discussions: true`), 18 search topics set
-- **GitHub traction (as of 2026-12-26):** 0 stars, 0 forks, 0 watchers, 0 open issues, 0 recorded 14-day views/clones
+- **GitHub traction (as of 2026-12-26):** 1 star, 0 forks, 0 watchers, 11 open issues, 0 recorded 14-day views/clones (traffic API lags ~24h)
 
 ## Distribution Readiness
 
@@ -19,7 +19,7 @@ This file is the single source of truth for any new conversation, collaborator, 
 - **GitHub Releases:** 4 targets (`linux-x86_64`, `linux-aarch64`, `macos-arm64`, `windows-x86_64`) + `SHA256SUMS.txt` + Sigstore build provenance attestations
 - **Install scripts:** `scripts/install.sh`, `scripts/install.ps1`
 - **Docker / OCI:** [`Dockerfile`](../Dockerfile) + `.dockerignore` (minimal distroless, non-root)
-- **Homebrew:** [`Formula/testwash.rb`](../Formula/testwash.rb) (currently pinned to `v0.14.1` checksums — bump to `v0.15.0` once `v0.15.0` publishes)
+- **Homebrew:** [`Formula/testwash.rb`](../Formula/testwash.rb) (pinned to `v0.16.1` checksums)
 - **npm wrapper:** [`wrappers/npm/`](../wrappers/npm/) (ready to publish to npmjs)
 - **PyPI wrapper:** [`wrappers/pypi/`](../wrappers/pypi/) (ready to publish to PyPI)
 - **Pre-commit & GitHub Action:** `.pre-commit-hooks.yaml`, `action.yml`
@@ -44,7 +44,7 @@ Total real merged OSS PRs audited across sessions: **76+** across 15 major repos
 
 ## Prioritized Next Steps
 
-1. Confirm `Release | v0.15.0` ([run 51978809017](https://github.com/Echolonius/testwash/actions/runs/51978809017)) finishes (rerun `macos-latest` if cancelled), then update `Formula/testwash.rb` to `0.15.0` checksums.
+1. Confirm `Release | v0.16.1` ([run 52005681773](https://github.com/Echolonius/testwash/actions/runs/52005681773)) — **done (7/7 jobs green)**; `Formula/testwash.rb` synced to `v0.16.1` checksums.
 2. Publish [`docs/engineering-writeup.md`](engineering-writeup.md) on **Show HN**, **dev.to**, or the weekly `r/rust` *"What's Everyone Working on this Week?"* thread to drive first real human traffic.
 3. Publish the npm (`wrappers/npm/`) and PyPI (`wrappers/pypi/`) thin wrappers once you have npm/PyPI tokens configured.
 4. Pin a subset of the Ruby/PHP audited PRs in `benchmarks/manifest.json` (and add 4 Ruby/PHP adversarial patches to `benchmarks/adversarial/`).
