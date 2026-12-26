@@ -1,6 +1,6 @@
 # Launch Post Drafts (`testwash`)
 
-> Drafted for manual review and posting with measured `v0.13.0` benchmark results from `benchmarks/manifest.json` (`target\release\testwash.exe`, `6.88 MB` Windows GNU).
+> Updated for `v0.14.0` (6 languages + CI YAML, 32 rules). Benchmark numbers below are measured on `v0.13.0` from `benchmarks/manifest.json` (`target\release\testwash.exe`, `6.88 MB` Windows GNU).
 
 ---
 
@@ -14,9 +14,9 @@ When AI coding agents (or rushed humans) get stuck on a failing test, the fastes
 
 `testwash` is a small, single-binary Rust CLI that scans a `git diff` (file, stdin, `--staged`, or `--base`/`--head`) using `tree-sitter` AST parsing and fails CI if a PR weakens its own tests.
 
-What it covers (26 rules across Rust, Python, TypeScript/JavaScript, Go, and `.github/workflows/*.yml`):
+What it covers (32 rules across Rust, Python, TypeScript/JavaScript, Go, Java, C#/.NET, and `.github/workflows/*.yml`):
 
-- Deleted or renamed-away tests, unconditional skips/ignores, `pytestmark = pytest.mark.skip(...)`, `test.fixme`, `#[cfg_attr(..., ignore)]`, `t.Skip`
+- Deleted or renamed-away tests, unconditional skips/ignores, `pytestmark = pytest.mark.skip(...)`, `test.fixme`, `#[cfg_attr(..., ignore)]`, `t.Skip`, JUnit `@Disabled`/`@Ignore`, xUnit/NUnit `Skip = ...`/`[Ignore]`
 - Weakened assertions, negation flips (`.not.toBe`), self-comparisons (`assert_eq!(x, x)`), loosened numeric tolerances, and empty/tautological test bodies (`--profile strict`)
 - Lint/type suppressions, broad `except:` swallowing, CI workflow weakening (`continue-on-error: true`, `|| true`, `--passWithNoTests`), and PR edits to `testwash.toml` or `.testwash-baseline.json`
 
@@ -43,11 +43,11 @@ Repo: https://github.com/Echolonius/testwash
 
 ## 2. `r/rust`
 
-**Title:** `testwash: a zero-LLM, tree-sitter diff gate for catching weakened tests in Rust, Python, TS/JS, Go, and CI YAML`
+**Title:** `testwash: a zero-LLM, tree-sitter diff gate for catching weakened tests in Rust, Python, TS/JS, Go, Java, C#, and CI YAML`
 
 **Body:**
 
-I built `testwash`, a small Rust CLI that parses `git diff` hunks with `tree-sitter` and flags test weakening (deleted tests, added skips/ignores, weakened assertions, tautologies, suppressions, and CI workflow bypasses) across Rust, Python, TS/JS, Go, and `.github/workflows/*.yml`.
+I built `testwash`, a small Rust CLI that parses `git diff` hunks with `tree-sitter` and flags test weakening (deleted tests, added skips/ignores, weakened assertions, tautologies, suppressions, and CI workflow bypasses) across Rust, Python, TS/JS, Go, Java (JUnit), C#/.NET (xUnit/NUnit/MSTest), and `.github/workflows/*.yml`.
 
 A few implementation details that might be interesting here:
 

@@ -6,7 +6,7 @@
 
 Fast, zero-LLM, cross-language **test-weakening CI gate** written in Rust with `tree-sitter`.
 
-`testwash` scans a `git diff` (via file, stdin, or `--base`/`--head`) and catches deleted tests, newly skipped tests, lint/type suppressions, swallowed errors, loosened tolerances, and weakened assertions across **Rust**, **Python**, **TypeScript/JavaScript**, and **Go** — using real AST parsing so string literals, docstrings, comments, and moved/reformatted tests don't trigger false positives.
+`testwash` scans a `git diff` (via file, stdin, or `--base`/`--head`) and catches deleted tests, newly skipped tests, lint/type suppressions, swallowed errors, loosened tolerances, and weakened assertions across **Rust**, **Python**, **TypeScript/JavaScript**, **Go**, **Java**, and **C#/.NET** — using real AST parsing so string literals, docstrings, comments, and moved/reformatted tests don't trigger false positives.
 
 ![testwash standalone offline HTML report showing findings across TypeScript, Rust, and Python](docs/report-preview.png)
 
@@ -185,7 +185,7 @@ After installing `testwash` (`install.sh`, `install.ps1`, or `cargo install test
 ```yaml
 repos:
   - repo: https://github.com/Echolonius/testwash
-    rev: v0.12.0
+    rev: v0.14.0
     hooks:
       - id: testwash
 ```
@@ -193,7 +193,7 @@ repos:
 ### Post findings as a PR comment (Markdown)
 
 ```yaml
-- uses: Echolonius/testwash@v0.12.0
+- uses: Echolonius/testwash@v0.14.0
   id: tw
   continue-on-error: true
   with:
@@ -250,6 +250,8 @@ rust = true
 python = true
 js = true
 go = true
+java = true
+csharp = true
 
 [rules]
 "rust/added-allow" = "off"          # turn one rule off
