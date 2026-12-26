@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-26
+
+### Fixed
+
+- Go `assert.Equal` / `require.Equal` modernization refactors that keep the same non-trivial expected value (e.g., `atomic.LoadInt32(&x)` → `x.Load()`) no longer trigger false positives (`gin-gonic/gin#5015` dropped from 16 errors to 1).
+
+### Changed
+
+- Updated `README.md` benchmarks with Go results across `cli/cli` and `gin-gonic/gin` (**27 total real merged PRs**, `6.68 MB` binary).
+- Added automated `crates.io` publishing to `.github/workflows/release.yml` using `CARGO_REGISTRY_TOKEN`.
+
 ## [0.3.0] - 2026-12-26
 
 ### Added

@@ -131,7 +131,7 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
   with:
     fetch-depth: 0
 
-- uses: Echolonius/testwash@v0.3.0
+- uses: Echolonius/testwash@v0.3.1
   with:
     format: sarif
     sarif-file: testwash.sarif
