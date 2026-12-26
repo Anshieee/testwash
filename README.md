@@ -6,10 +6,28 @@ Fast, zero-LLM, cross-language **test-weakening CI gate** written in Rust with `
 
 ## 30-Second Quickstart
 
-```bash
-# Build from source
-cargo build --release
+### Install (zero lock-in)
 
+`testwash` is a single standalone binary with no background services, no accounts, and no leftover files.
+
+**Download a pre-built release** (Linux x86_64, macOS arm64, Windows x86_64):
+
+- Grab the latest archive (and `SHA256SUMS.txt` to verify) from [GitHub Releases](https://github.com/Echolonius/testwash/releases/latest) and place the `testwash` binary anywhere on your `PATH`.
+
+**Or build from source with Cargo:**
+
+```bash
+cargo install --git https://github.com/Echolonius/testwash.git
+```
+
+### Uninstall cleanly
+
+- **Downloaded binary:** delete the `testwash` file (and optional `testwash.toml` if you created one).
+- **Cargo install:** `cargo uninstall testwash`
+
+### Run
+
+```bash
 # Scan a PR diff via git revisions
 testwash --base origin/main --head HEAD
 

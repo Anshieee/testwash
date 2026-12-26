@@ -18,42 +18,144 @@ inputs:
     required: false
     default: "text"
   fail-on:
-    description: "Minimum severity that fails the check: warning or error"
+    description: "Minimum severity that fails the check: warning, error, or never"
     required: false
-    default: "warning"
+    default: ""
+  config:
+    description: "Optional path to a testwash.toml config file"
+    required: false
+    default: ""
+  no-config:
+    description: "Set to 'true' to ignore ./testwash.toml"
+    required: false
+    default: "false"
+  max-errors:
+    description: "Optional maximum allowed errors before failing"
+    required: false
+    default: ""
+  max-warnings:
+    description: "Optional maximum allowed warnings before failing"
+    required: false
+    default: ""
+  disable-rule:
+    description: "Optional comma-separated rule IDs or wildcards to disable"
+    required: false
+    default: ""
+  enable-rule:
+    description: "Optional comma-separated rule IDs to enable"
+    required: false
+    default: ""
+  ignore:
+    description: "Optional comma-separated glob patterns to ignore"
+    required: false
+    default: ""
+  include:
+    description: "Optional comma-separated glob patterns to include"
+    required: false
+    default: ""
   sarif-file:
     description: "Optional path to write SARIF output to (pair upload-sarif with `if: always()`)"
     required: false
     default: ""
+  version:
+    description: "Optional release tag to download (e.g. v0.1.0). Defaults to latest release."
+    required: false
+    default: "latest"
 
 runs:
   using: "composite"
   steps:
-    - name: Install Rust toolchain
+    - name: Download pre-built testwash (fallback to source build)
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        VERSION: ${{ inputs.version }}
+        REPO: "Echolonius/testwash"
+      run: |
+        set -euo pipefail
+        OS="$(uname -s)"
+        ARCH="$(uname -m)"
+        ASSET=""
+        EXT="tar.gz"
+        BIN_NAME="testwash"
+
+        case "$OS-$ARCH" in
+          Linux-x86_64)
+            ASSET="testwash-linux-x86_64"
+            ;;
+          Darwin-arm64)
+            ASSET="testwash-macos-arm64"
+            ;;
+          MINGW*-x86_64|MSYS*-x86_64|CYGWIN*-x86_64)
+            ASSET="testwash-windows-x86_64"
+            EXT="zip"
+            BIN_NAME="testwash.exe"
+            ;;
+        esac
+
+        DEST="$ACTION_PATH/.bin"
+        mkdir -p "$DEST"
+
+        if [ -n "$ASSET" ]; then
+          if [ "$VERSION" = "latest" ]; then
+            URL="https://github.com/$REPO/releases/latest/download/${ASSET}.${EXT}"
+          else
+            URL="https://github.com/$REPO/releases/download/${VERSION}/${ASSET}.${EXT}"
+          fi
+
+          if curl -fsSL "$URL" -o "$DEST/archive.${EXT}"; then
+            if [ "$EXT" = "tar.gz" ]; then
+              tar -xzf "$DEST/archive.${EXT}" -C "$DEST" testwash
+            else
+              unzip -qo "$DEST/archive.${EXT}" testwash.exe -d "$DEST"
+            fi
+            rm -f "$DEST/archive.${EXT}"
+            chmod +x "$DEST/$BIN_NAME" || true
+            echo "TESTWASH_BIN=$DEST/$BIN_NAME" >> "$GITHUB_ENV"
+            exit 0
+          fi
+        fi
+
+        echo "::notice::No pre-built binary found for $OS/$ARCH ($VERSION); building from source."
+        echo "TESTWASH_NEED_BUILD=true" >> "$GITHUB_ENV"
+
+    - name: Install Rust toolchain (fallback)
+      if: env.TESTWASH_NEED_BUILD == 'true'
       uses: dtolnay/rust-toolchain@stable
 
-    - name: Build testwash
+    - name: Build testwash from source (fallback)
+      if: env.TESTWASH_NEED_BUILD == 'true'
       shell: bash
       env:
         ACTION_PATH: ${{ github.action_path }}
         CARGO_BUILD_JOBS: "1"
-      run: cargo build --release --manifest-path "$ACTION_PATH/Cargo.toml"
+      run: |
+        set -euo pipefail
+        cargo build --release --manifest-path "$ACTION_PATH/Cargo.toml"
+        echo "TESTWASH_BIN=$ACTION_PATH/target/release/testwash" >> "$GITHUB_ENV"
 
     - name: Run testwash
       shell: bash
       env:
-        ACTION_PATH: ${{ github.action_path }}
+        BIN: ${{ env.TESTWASH_BIN }}
         INPUT_BASE: ${{ inputs.base }}
         INPUT_HEAD: ${{ inputs.head }}
         INPUT_FORMAT: ${{ inputs.format }}
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_NO_CONFIG: ${{ inputs.no-config }}
+        INPUT_MAX_ERRORS: ${{ inputs.max-errors }}
+        INPUT_MAX_WARNINGS: ${{ inputs.max-warnings }}
+        INPUT_DISABLE_RULE: ${{ inputs.disable-rule }}
+        INPUT_ENABLE_RULE: ${{ inputs.enable-rule }}
+        INPUT_IGNORE: ${{ inputs.ignore }}
+        INPUT_INCLUDE: ${{ inputs.include }}
         INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
         EVENT_NAME: ${{ github.event_name }}
         PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       run: |
         set -euo pipefail
-        BIN="$ACTION_PATH/target/release/testwash"
         BASE="$INPUT_BASE"
         HEAD="$INPUT_HEAD"
 
@@ -67,8 +169,39 @@ runs:
           fi
         fi
 
+        ARGS=(--base "$BASE" --head "$HEAD")
+        if [ -n "$INPUT_FAIL_ON" ]; then ARGS+=(--fail-on "$INPUT_FAIL_ON"); fi
+        if [ -n "$INPUT_CONFIG" ]; then ARGS+=(--config "$INPUT_CONFIG"); fi
+        if [ "$INPUT_NO_CONFIG" = "true" ]; then ARGS+=(--no-config); fi
+        if [ -n "$INPUT_MAX_ERRORS" ]; then ARGS+=(--max-errors "$INPUT_MAX_ERRORS"); fi
+        if [ -n "$INPUT_MAX_WARNINGS" ]; then ARGS+=(--max-warnings "$INPUT_MAX_WARNINGS"); fi
+
+        IFS=',' read -ra RULES_OFF <<< "$INPUT_DISABLE_RULE"
+        for r in "${RULES_OFF[@]}"; do
+          r="${r#"${r%%[![:space:]]*}"}"; r="${r%"${r##*[![:space:]]}"}"
+          if [ -n "$r" ]; then ARGS+=(--disable-rule "$r"); fi
+        done
+
+        IFS=',' read -ra RULES_ON <<< "$INPUT_ENABLE_RULE"
+        for r in "${RULES_ON[@]}"; do
+          r="${r#"${r%%[![:space:]]*}"}"; r="${r%"${r##*[![:space:]]}"}"
+          if [ -n "$r" ]; then ARGS+=(--enable-rule "$r"); fi
+        done
+
+        IFS=',' read -ra IGNORES <<< "$INPUT_IGNORE"
+        for g in "${IGNORES[@]}"; do
+          g="${g#"${g%%[![:space:]]*}"}"; g="${g%"${g##*[![:space:]]}"}"
+          if [ -n "$g" ]; then ARGS+=(--ignore "$g"); fi
+        done
+
+        IFS=',' read -ra INCLUDES <<< "$INPUT_INCLUDE"
+        for g in "${INCLUDES[@]}"; do
+          g="${g#"${g%%[![:space:]]*}"}"; g="${g%"${g##*[![:space:]]}"}"
+          if [ -n "$g" ]; then ARGS+=(--include "$g"); fi
+        done
+
         if [ -n "$INPUT_SARIF_FILE" ]; then
-          "$BIN" --base "$BASE" --head "$HEAD" --format sarif --fail-on "$INPUT_FAIL_ON" > "$INPUT_SARIF_FILE"
+          "$BIN" "${ARGS[@]}" --format sarif > "$INPUT_SARIF_FILE"
         else
-          "$BIN" --base "$BASE" --head "$HEAD" --format "$INPUT_FORMAT" --fail-on "$INPUT_FAIL_ON"
+          "$BIN" "${ARGS[@]}" --format "$INPUT_FORMAT"
         fi
