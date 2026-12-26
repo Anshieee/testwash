@@ -4,24 +4,25 @@
 
 ---
 
-## Shipped (v0.1 – v0.12)
+## Shipped (v0.1 – v0.14.1)
 
-- Standalone Rust binary (`~6.7 MB`) with **0 runtime dependencies**, **~9–19 ms** per typical PR across 27 unique real merged PRs.
-- **4 languages + CI YAML:** Rust, Python, TypeScript/JavaScript, Go, and `.github/workflows/*.yml`.
-- **26 toggleable rules** (including `strict` tautology & empty-test checks, broad `except`, loosened tolerances, JS alias tracking, CI workflow weakening, `diff/policy-modified`, and `diff/line-truncated`).
+- Standalone Rust binary (`~6.8 MB`) with **0 runtime dependencies**, **~4–19 ms** typical PR latency.
+- **6 languages + CI YAML:** Rust, Python, TypeScript/JavaScript, Go, Java, C#/.NET, and `.github/workflows/*.yml`.
+- **32 toggleable rules** (including `strict` tautology & empty-test checks, broad `except`, loosened tolerances, JS alias tracking, Java/C# skip-edit hardening, deleted-file noise reduction, CI workflow weakening, `diff/policy-modified`, and `diff/line-truncated`).
+- **Reproducible benchmark corpus:** 60-patch manifest ([`benchmarks/manifest.json`](benchmarks/manifest.json)) — 14 checked-in adversarial patches across all 6 languages (**14/14 caught, 4.12 ms p50**) + 46 SHA-256-pinned real merged OSS PRs.
 - **Profiles & customization:** `--profile fast | standard | strict`, `testwash.toml`, wildcards, globs, thresholds, report-only mode, baseline/ratchet mode (`--baseline` / `--write-baseline`), inline `testwash:allow` with visible `suppressed` counts (policy/truncation rules cannot be silenced inline).
-- **Outputs:** `text`, `json`, `sarif` (v2.1.0), standalone zero-JS strict-CSP `html`, PR-ready `markdown`, single-line agent `hook`, and `--stats`.
+- **Outputs:** `text`, `json`, `sarif` (v2.1.0), standalone zero-JS strict-CSP `html`, PR-ready `markdown`, single-line agent `hook`, `--stats`, and an auto-generated `docs/report-preview.svg` checked in CI.
 - **Install & workflow integrations:** one-line checksum-verified installers (`scripts/install.sh`, `scripts/install.ps1`), `.pre-commit-hooks.yaml` (`--staged`), and composite GitHub Action (`action.yml`).
-- **Supply-chain trust:** SHA256 checksums, signed Sigstore/GitHub build provenance attestations, automated GitHub + `crates.io` releases, 16-thread byte-determinism tests, deterministic fuzz/invariant tests, and [`TRANSPARENCY.md`](TRANSPARENCY.md).
+- **Multi-OS CI & supply-chain trust:** multi-OS CI matrix, SHA256 checksums, signed Sigstore/GitHub build provenance attestations, automated GitHub + `crates.io` releases, 16-thread byte-determinism tests, deterministic fuzz/invariant tests, and [`TRANSPARENCY.md`](TRANSPARENCY.md).
 
 ---
 
-## Near-Term (v0.13+)
+## Near-Term (2027 Q1–Q2)
 
-- **Reproducible benchmark corpus:** checked-in labeled manifest + harness measuring precision, recall, FP rate, and p50/p95 latency on every release.
-- **Multi-OS CI matrix & extra targets:** macOS/Windows CI runs plus `linux-aarch64` / `macos-x86_64` release archives.
-- **Community language analyzers:** Java (`#1`), C# / .NET (`#3`), Ruby, and PHP — each isolated in `src/analyzer/<lang>.rs`.
-- **Package manager wrappers:** Homebrew tap, npm (`npx`), PyPI (`uvx`/`pipx`), and minimal OCI container image.
+- **Package manager wrappers:** Homebrew tap, npm (`npx`), PyPI (`uvx`/`pipx`), and minimal OCI container image distributing the same checksum-verified binary.
+- **Additional language analyzers:** Ruby and PHP — each isolated in `src/analyzer/<lang>.rs`.
+- **Deeper deterministic checks:** widened matchers (`==` → `>`, `toBe` → `toBeGreaterThan`), mocked-out subjects under test, and cross-file/import alias tracking in TS/JS and Python.
+- **Continued benchmark growth:** add real-world PRs whenever a bug or false positive turns up in the wild.
 
 ---
 
