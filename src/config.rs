@@ -1,0 +1,300 @@
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+
+use anyhow::{bail, Context, Result};
+use serde::{Deserialize, Serialize};
+
+use crate::model::{Language, Severity};
+use crate::rules::RULES;
+
+pub const DEFAULT_CONFIG_FILENAME: &str = "testwash.toml";
+
+pub const DEFAULT_CONFIG_TEMPLATE: &str = r#"# testwash configuration (all fields are optional — delete this file anytime to use defaults)
+
+# When should testwash exit with code 1?
+# Options: "warning" (default), "error", or "never" (report-only mode)
+fail_on = "warning"
+
+# Optional numeric thresholds (overrides default fail_on when set)
+# max_errors = 0
+# max_warnings = 5
+
+# Optional path filters (supports *, **, and ? globs; forward slashes)
+# If `include` is non-empty, only matching files are scanned.
+# `ignore` always wins over `include`.
+include = []
+ignore = [
+  # "examples/**",
+  # "legacy/**",
+]
+
+# Quick master switches per language
+[languages]
+rust = true
+python = true
+js = true
+
+# Per-rule overrides: "error", "warn" (or "warning"), or "off"
+# Supports wildcards like "python/*" = "off" or exact IDs like "rust/added-allow" = "off".
+# Exact rule IDs always win over wildcards and language switches.
+[rules]
+# "rust/added-allow" = "off"
+# "python/added-suppression" = "off"
+# "js/added-suppression" = "off"
+"#;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RuleMode {
+    Off,
+    #[serde(alias = "warn")]
+    Warning,
+    Error,
+}
+
+impl RuleMode {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Warning => "warning",
+            Self::Error => "error",
+        }
+    }
+
+    pub fn to_severity(self) -> Option<Severity> {
+        match self {
+            Self::Off => None,
+            Self::Warning => Some(Severity::Warning),
+            Self::Error => Some(Severity::Error),
+        }
+    }
+
+    pub fn from_severity(severity: Severity) -> Self {
+        match severity {
+            Severity::Warning => Self::Warning,
+            Severity::Error => Self::Error,
+        }
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FailOn {
+    #[default]
+    #[serde(alias = "warn")]
+    Warning,
+    Error,
+    #[serde(alias = "none")]
+    Never,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LanguageConfig {
+    pub rust: Option<bool>,
+    pub python: Option<bool>,
+    pub js: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Config {
+    pub fail_on: Option<FailOn>,
+    pub max_errors: Option<usize>,
+    pub max_warnings: Option<usize>,
+    pub include: Vec<String>,
+    pub ignore: Vec<String>,
+    pub languages: LanguageConfig,
+    pub rules: BTreeMap<String, RuleMode>,
+}
+
+impl Config {
+    /// Load a TOML config file from disk and validate rule IDs/wildcards.
+    pub fn from_file(path: &Path) -> Result<Self> {
+        let content = fs::read_to_string(path)
+            .with_context(|| format!("failed to read config file `{}`", path.display()))?;
+        let cfg = Self::from_toml_str(&content)
+            .with_context(|| format!("failed to parse config file `{}`", path.display()))?;
+        Ok(cfg)
+    }
+
+    /// Parse and validate a TOML config string.
+    pub fn from_toml_str(content: &str) -> Result<Self> {
+        let cfg: Self = toml::from_str(content)?;
+        cfg.validate()?;
+        Ok(cfg)
+    }
+
+    /// Discover `testwash.toml` in the current directory if present, otherwise return defaults.
+    pub fn load_default() -> Result<Self> {
+        let path = Path::new(DEFAULT_CONFIG_FILENAME);
+        if path.is_file() {
+            Self::from_file(path)
+        } else {
+            Ok(Self::default())
+        }
+    }
+
+    /// Validate configured rule keys so typos fail loudly instead of silently doing nothing.
+    pub fn validate(&self) -> Result<()> {
+        for key in self.rules.keys() {
+            if !is_valid_rule_selector(key) {
+                bail!(
+                    "unknown rule `{key}` in config (run `testwash --list-rules` to see valid IDs)"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// Check whether a file path should be scanned given `include` and `ignore` globs.
+    pub fn should_scan_path(&self, path: &str) -> bool {
+        let norm = normalize_path(path);
+        if self.ignore.iter().any(|pat| glob_match(pat, &norm)) {
+            return false;
+        }
+        if !self.include.is_empty() && !self.include.iter().any(|pat| glob_match(pat, &norm)) {
+            return false;
+        }
+        true
+    }
+
+    /// Check whether a language is enabled by `[languages]`.
+    pub fn is_language_enabled(&self, language: Language) -> bool {
+        match language {
+            Language::Rust => self.languages.rust.unwrap_or(true),
+            Language::Python => self.languages.python.unwrap_or(true),
+            Language::JavaScript | Language::TypeScript | Language::Tsx => {
+                self.languages.js.unwrap_or(true)
+            }
+        }
+    }
+
+    /// Resolve the effective mode for a rule ID and its default severity.
+    ///
+    /// Precedence:
+    /// 1. Exact rule ID in `[rules]`
+    /// 2. Language toggle in `[languages]` (if explicitly set to `false`)
+    /// 3. Language wildcard in `[rules]` (e.g. `"python/*"`)
+    /// 4. Global wildcard `"*"` in `[rules]`
+    /// 5. Built-in default severity
+    pub fn effective_rule_mode(&self, rule_id: &str, default_severity: Severity) -> RuleMode {
+        if let Some(&mode) = self.rules.get(rule_id) {
+            return mode;
+        }
+
+        if let Some((prefix, _)) = rule_id.split_once('/') {
+            let lang_disabled = match prefix {
+                "rust" => self.languages.rust == Some(false),
+                "python" => self.languages.python == Some(false),
+                "js" => self.languages.js == Some(false),
+                _ => false,
+            };
+            if lang_disabled {
+                return RuleMode::Off;
+            }
+
+            let wildcard = format!("{prefix}/*");
+            if let Some(&mode) = self.rules.get(&wildcard) {
+                return mode;
+            }
+        }
+
+        if let Some(&mode) = self.rules.get("*") {
+            return mode;
+        }
+
+        RuleMode::from_severity(default_severity)
+    }
+
+    /// Determine whether a report summary should cause exit code `1`.
+    pub fn should_fail(&self, errors: usize, warnings: usize) -> bool {
+        let fail_on = self.fail_on.unwrap_or_default();
+        if fail_on == FailOn::Never {
+            return false;
+        }
+
+        let has_threshold = self.max_errors.is_some() || self.max_warnings.is_some();
+        if has_threshold {
+            if let Some(max_e) = self.max_errors {
+                if errors > max_e {
+                    return true;
+                }
+            }
+            if let Some(max_w) = self.max_warnings {
+                if warnings > max_w {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        match fail_on {
+            FailOn::Warning => (errors + warnings) > 0,
+            FailOn::Error => errors > 0,
+            FailOn::Never => false,
+        }
+    }
+}
+
+pub fn is_valid_rule_selector(key: &str) -> bool {
+    if key == "*" {
+        return true;
+    }
+    if let Some(prefix) = key.strip_suffix("/*") {
+        return matches!(prefix, "rust" | "python" | "js" | "diff");
+    }
+    RULES.iter().any(|r| r.id == key)
+}
+
+fn normalize_path(path: &str) -> String {
+    let s = path.replace('\\', "/");
+    s.strip_prefix("./").unwrap_or(&s).to_string()
+}
+
+/// Lightweight glob matcher supporting `*`, `**`, and `?` over normalized forward-slash paths.
+pub fn glob_match(pattern: &str, path: &str) -> bool {
+    let pat_norm = normalize_path(pattern);
+    let path_norm = normalize_path(path);
+    let pat: Vec<char> = pat_norm.chars().collect();
+    let txt: Vec<char> = path_norm.chars().collect();
+    let mut memo = vec![vec![None; txt.len() + 1]; pat.len() + 1];
+    glob_match_dp(&pat, &txt, 0, 0, &mut memo)
+}
+
+fn glob_match_dp(
+    pat: &[char],
+    txt: &[char],
+    pi: usize,
+    ti: usize,
+    memo: &mut [Vec<Option<bool>>],
+) -> bool {
+    if let Some(cached) = memo[pi][ti] {
+        return cached;
+    }
+
+    let matched = if pi == pat.len() {
+        ti == txt.len()
+    } else if pat[pi] == '*' && pi + 1 < pat.len() && pat[pi + 1] == '*' {
+        // Handle `**/` matching zero or more path segments (e.g., `tests/**/foo.rs` matches `tests/foo.rs`).
+        let skip_slash = if pi + 2 < pat.len() && pat[pi + 2] == '/' {
+            glob_match_dp(pat, txt, pi + 3, ti, memo)
+        } else {
+            false
+        };
+        skip_slash
+            || glob_match_dp(pat, txt, pi + 2, ti, memo)
+            || (ti < txt.len() && glob_match_dp(pat, txt, pi, ti + 1, memo))
+    } else if pat[pi] == '*' {
+        glob_match_dp(pat, txt, pi + 1, ti, memo)
+            || (ti < txt.len() && txt[ti] != '/' && glob_match_dp(pat, txt, pi, ti + 1, memo))
+    } else if pat[pi] == '?' {
+        ti < txt.len() && txt[ti] != '/' && glob_match_dp(pat, txt, pi + 1, ti + 1, memo)
+    } else {
+        ti < txt.len() && pat[pi] == txt[ti] && glob_match_dp(pat, txt, pi + 1, ti + 1, memo)
+    };
+
+    memo[pi][ti] = Some(matched);
+    matched
+}

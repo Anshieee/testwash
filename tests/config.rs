@@ -1,0 +1,192 @@
+use std::fs;
+
+use assert_cmd::Command;
+use predicates::prelude::*;
+use tempfile::tempdir;
+use testwash::analyze_diff_with_config;
+use testwash::config::{glob_match, Config, RuleMode};
+use testwash::model::Severity;
+
+const SAMPLE_DIFF: &str = r#"diff --git a/src/auth.rs b/src/auth.rs
+index 1111111..2222222 100644
+--- a/src/auth.rs
++++ b/src/auth.rs
+@@ -1,4 +1,6 @@
+ #[test]
++#[ignore = "flaky"]
++#[allow(dead_code)]
+ fn test_login() {
+     assert!(true);
+ }
+diff --git a/tests/test_billing.py b/tests/test_billing.py
+index 1111111..2222222 100644
+--- a/tests/test_billing.py
++++ b/tests/test_billing.py
+@@ -1,3 +1,4 @@
++@pytest.mark.skip(reason="wip")
+ def test_charge():
+     assert True
+"#;
+
+#[test]
+fn glob_matcher_handles_wildcards_and_slashes() {
+    assert!(glob_match("tests/**/*.py", "tests/unit/test_a.py"));
+    assert!(glob_match("tests/**/*.py", "tests/test_a.py"));
+    assert!(glob_match("examples/**", "examples/demo/app.rs"));
+    assert!(glob_match("src/*.rs", "src/lib.rs"));
+    assert!(!glob_match("src/*.rs", "src/nested/lib.rs"));
+    assert!(glob_match("src/?.rs", "src/a.rs"));
+    assert!(!glob_match("src/?.rs", "src/ab.rs"));
+    assert!(glob_match("./tests/legacy/**", r"tests\legacy\old.rs"));
+}
+
+#[test]
+fn config_rule_precedence_and_language_toggles() {
+    let cfg = Config::from_toml_str(
+        r#"
+[languages]
+python = false
+
+[rules]
+"rust/added-allow" = "error"
+"rust/added-ignore" = "off"
+"python/added-skip" = "warning"
+"#,
+    )
+    .unwrap();
+
+    let report = analyze_diff_with_config(SAMPLE_DIFF, &cfg).unwrap();
+    // rust/added-ignore is off, rust/added-allow promoted to error, python/added-skip explicitly re-enabled as warning
+    assert_eq!(report.summary.errors, 1);
+    assert_eq!(report.summary.warnings, 1);
+    assert!(report
+        .findings
+        .iter()
+        .any(|f| f.rule_id == "rust/added-allow" && f.severity == Severity::Error));
+    assert!(report
+        .findings
+        .iter()
+        .any(|f| f.rule_id == "python/added-skip" && f.severity == Severity::Warning));
+    assert!(!report
+        .findings
+        .iter()
+        .any(|f| f.rule_id == "rust/added-ignore"));
+}
+
+#[test]
+fn config_wildcards_and_ignore_include_filters() {
+    let cfg = Config::from_toml_str(
+        r#"
+include = ["src/**", "tests/**"]
+ignore = ["tests/**"]
+
+[rules]
+"rust/*" = "warn"
+"#,
+    )
+    .unwrap();
+
+    let report = analyze_diff_with_config(SAMPLE_DIFF, &cfg).unwrap();
+    assert_eq!(report.summary.files_scanned, 1);
+    assert_eq!(report.summary.errors, 0);
+    assert_eq!(report.summary.warnings, 2);
+}
+
+#[test]
+fn config_thresholds_and_fail_on_never() {
+    let allow_two = Config::from_toml_str("max_errors = 0\nmax_warnings = 2\n").unwrap();
+    assert!(!allow_two.should_fail(0, 2));
+    assert!(allow_two.should_fail(0, 3));
+    assert!(allow_two.should_fail(1, 0));
+
+    let never = Config::from_toml_str("fail_on = \"never\"\nmax_errors = 0\n").unwrap();
+    assert!(!never.should_fail(99, 99));
+
+    let err_only = Config::from_toml_str("fail_on = \"error\"\n").unwrap();
+    assert!(!err_only.should_fail(0, 10));
+    assert!(err_only.should_fail(1, 0));
+}
+
+#[test]
+fn config_rejects_unknown_keys_and_rules() {
+    assert!(Config::from_toml_str("bogus_key = true\n").is_err());
+    assert!(Config::from_toml_str("[rules]\n\"rust/does-not-exist\" = \"off\"\n").is_err());
+}
+
+#[test]
+fn config_effective_rule_mode_accepts_warn_alias() {
+    let cfg = Config::from_toml_str("[rules]\n\"rust/added-ignore\" = \"warn\"\n").unwrap();
+    assert_eq!(
+        cfg.effective_rule_mode("rust/added-ignore", Severity::Error),
+        RuleMode::Warning
+    );
+}
+
+#[test]
+fn cli_supports_config_file_overrides_list_and_template() {
+    let dir = tempdir().unwrap();
+    let cfg_path = dir.path().join("custom.toml");
+    fs::write(
+        &cfg_path,
+        r#"
+fail_on = "warning"
+max_warnings = 2
+ignore = ["tests/**"]
+
+[rules]
+"rust/added-ignore" = "off"
+"#,
+    )
+    .unwrap();
+
+    // With config: only rust/added-allow warning remains, <= max_warnings=2 -> exit 0
+    let mut cmd = Command::cargo_bin("testwash").unwrap();
+    cmd.args(["--config", cfg_path.to_str().unwrap()])
+        .write_stdin(SAMPLE_DIFF)
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("rust/added-allow"));
+
+    // --no-config + --fail-on never -> exit 0 even with all findings
+    let mut cmd = Command::cargo_bin("testwash").unwrap();
+    cmd.args(["--no-config", "--fail-on", "never"])
+        .write_stdin(SAMPLE_DIFF)
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("python/added-skip"));
+
+    // --disable-rule wildcard + --max-warnings 0 -> still fails on remaining rust/added-allow warning
+    let mut cmd = Command::cargo_bin("testwash").unwrap();
+    cmd.args([
+        "--no-config",
+        "--disable-rule",
+        "python/*",
+        "--disable-rule",
+        "rust/added-ignore",
+        "--max-warnings",
+        "0",
+    ])
+    .write_stdin(SAMPLE_DIFF)
+    .assert()
+    .code(1);
+
+    // --list-rules reflects active config
+    let mut cmd = Command::cargo_bin("testwash").unwrap();
+    cmd.args(["--config", cfg_path.to_str().unwrap(), "--list-rules"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("rust/added-ignore"))
+        .stdout(predicate::str::contains("off"));
+
+    // --print-default-config emits a valid TOML config
+    let out = Command::cargo_bin("testwash")
+        .unwrap()
+        .arg("--print-default-config")
+        .assert()
+        .code(0)
+        .get_output()
+        .stdout
+        .clone();
+    let template = String::from_utf8(out).unwrap();
+    Config::from_toml_str(&template).unwrap();
+}

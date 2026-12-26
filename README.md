@@ -93,6 +93,47 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
 - `--format json`: structured JSON report with `version`, `summary`, and `findings`
 - `--format sarif`: SARIF v2.1.0 (`$schema`: `json.schemastore.org/sarif-2.1.0.json`, `uriBaseId: %SRCROOT%`)
 
+## Customization & Thresholds (`testwash.toml`)
+
+`testwash` works with zero configuration, or you can drop an optional `testwash.toml` in your repo (delete it anytime to go back to defaults).
+
+```bash
+# Print a commented starter config
+testwash --print-default-config > testwash.toml
+
+# See every rule ID with its default and currently active mode
+testwash --list-rules
+```
+
+Example `testwash.toml`:
+
+```toml
+fail_on = "warning"       # "warning", "error", or "never" (report-only)
+max_errors = 0            # optional numeric threshold
+max_warnings = 5          # optional numeric threshold
+
+include = []              # if non-empty, only matching files are scanned
+ignore = ["examples/**"]  # always wins over include
+
+[languages]
+rust = true
+python = true
+js = true
+
+[rules]
+"rust/added-allow" = "off"          # turn one rule off
+"python/*" = "warn"                 # wildcard override for a whole language
+"python/added-skip" = "error"       # exact rule IDs always win
+```
+
+Everything can also be overridden on the command line:
+
+```bash
+testwash --disable-rule rust/added-allow --max-warnings 2 --base origin/main
+testwash --ignore "legacy/**" --fail-on never
+testwash --no-config --base origin/main
+```
+
 ## Known Limitations (v0.1.0)
 
 - JS/TS variable alias tracking (e.g. `const skipIt = it.skip; skipIt("...", ...)`) is not yet resolved across statements (planned for v0.2).

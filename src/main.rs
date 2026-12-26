@@ -5,9 +5,10 @@ use std::process::{Command, ExitCode, Stdio};
 
 use anyhow::{bail, Context, Result};
 use clap::{Parser, ValueEnum};
-use testwash::analyze_diff;
-use testwash::model::Severity;
+use testwash::analyze_diff_with_config;
+use testwash::config::{is_valid_rule_selector, Config, FailOn, RuleMode, DEFAULT_CONFIG_TEMPLATE};
 use testwash::output::{render, OutputFormat};
+use testwash::rules::RULES;
 
 const DEFAULT_MAX_DIFF_BYTES: usize = 64 * 1024 * 1024;
 
@@ -32,6 +33,17 @@ impl From<FormatArg> for OutputFormat {
 enum FailOnArg {
     Error,
     Warning,
+    Never,
+}
+
+impl From<FailOnArg> for FailOn {
+    fn from(value: FailOnArg) -> Self {
+        match value {
+            FailOnArg::Error => Self::Error,
+            FailOnArg::Warning => Self::Warning,
+            FailOnArg::Never => Self::Never,
+        }
+    }
 }
 
 #[derive(Debug, Parser)]
@@ -57,9 +69,95 @@ struct Cli {
     #[arg(long, value_enum, default_value_t = FormatArg::Text)]
     format: FormatArg,
 
-    /// Minimum severity that causes exit code 1
-    #[arg(long, value_enum, default_value_t = FailOnArg::Warning)]
-    fail_on: FailOnArg,
+    /// Path to a testwash TOML config file (defaults to ./testwash.toml if present)
+    #[arg(long, value_name = "PATH", conflicts_with = "no_config")]
+    config: Option<PathBuf>,
+
+    /// Ignore ./testwash.toml even if it exists
+    #[arg(long)]
+    no_config: bool,
+
+    /// Minimum severity that causes exit code 1 (overrides config)
+    #[arg(long, value_enum)]
+    fail_on: Option<FailOnArg>,
+
+    /// Fail if error findings exceed N (overrides config)
+    #[arg(long, value_name = "N")]
+    max_errors: Option<usize>,
+
+    /// Fail if warning findings exceed N (overrides config)
+    #[arg(long, value_name = "N")]
+    max_warnings: Option<usize>,
+
+    /// Skip files matching glob pattern (repeatable; adds to config ignore list)
+    #[arg(long = "ignore", value_name = "GLOB")]
+    ignore_globs: Vec<String>,
+
+    /// Only scan files matching glob pattern (repeatable; overrides config include list)
+    #[arg(long = "include", value_name = "GLOB")]
+    include_globs: Vec<String>,
+
+    /// Disable a rule ID or wildcard like "python/*" (repeatable)
+    #[arg(long = "disable-rule", value_name = "RULE")]
+    disable_rules: Vec<String>,
+
+    /// Enable a rule ID using its default severity (repeatable; overrides config)
+    #[arg(long = "enable-rule", value_name = "RULE")]
+    enable_rules: Vec<String>,
+
+    /// Print all rules with their default and effective severities, then exit
+    #[arg(long)]
+    list_rules: bool,
+
+    /// Print a commented starter testwash.toml config to stdout, then exit
+    #[arg(long)]
+    print_default_config: bool,
+}
+
+fn load_and_merge_config(cli: &Cli) -> Result<Config> {
+    let mut cfg = if cli.no_config {
+        Config::default()
+    } else if let Some(path) = cli.config.as_deref() {
+        Config::from_file(path)?
+    } else {
+        Config::load_default()?
+    };
+
+    if let Some(fail_on) = cli.fail_on {
+        cfg.fail_on = Some(fail_on.into());
+    }
+    if let Some(max_errors) = cli.max_errors {
+        cfg.max_errors = Some(max_errors);
+    }
+    if let Some(max_warnings) = cli.max_warnings {
+        cfg.max_warnings = Some(max_warnings);
+    }
+    if !cli.ignore_globs.is_empty() {
+        cfg.ignore.extend(cli.ignore_globs.iter().cloned());
+    }
+    if !cli.include_globs.is_empty() {
+        cfg.include = cli.include_globs.clone();
+    }
+    for rule in &cli.disable_rules {
+        if !is_valid_rule_selector(rule) {
+            bail!("unknown rule `{rule}` in --disable-rule (run `testwash --list-rules` to see valid IDs)");
+        }
+        cfg.rules.insert(rule.clone(), RuleMode::Off);
+    }
+    for rule in &cli.enable_rules {
+        if !is_valid_rule_selector(rule) {
+            bail!("unknown rule `{rule}` in --enable-rule (run `testwash --list-rules` to see valid IDs)");
+        }
+        let default_mode = RULES
+            .iter()
+            .find(|r| r.id == rule)
+            .map(|r| RuleMode::from_severity(r.default_severity))
+            .unwrap_or(RuleMode::Warning);
+        cfg.rules.insert(rule.clone(), default_mode);
+    }
+
+    cfg.validate()?;
+    Ok(cfg)
 }
 
 /// Read lines with lossy UTF-8 conversion and a soft byte cap so binary/invalid UTF-8
@@ -149,21 +247,44 @@ fn read_diff_input(cli: &Cli) -> Result<String> {
     }
 }
 
+fn print_rules(cfg: &Config) {
+    println!(
+        "{:<28} {:<9} {:<9} DESCRIPTION",
+        "RULE ID", "DEFAULT", "ACTIVE"
+    );
+    for rule in RULES {
+        let active = cfg.effective_rule_mode(rule.id, rule.default_severity);
+        println!(
+            "{:<28} {:<9} {:<9} {}",
+            rule.id,
+            rule.default_severity.as_str(),
+            active.as_str(),
+            rule.short_description
+        );
+    }
+}
+
 fn run() -> Result<u8> {
     let cli = Cli::parse();
+
+    if cli.print_default_config {
+        print!("{DEFAULT_CONFIG_TEMPLATE}");
+        return Ok(0);
+    }
+
+    let cfg = load_and_merge_config(&cli)?;
+
+    if cli.list_rules {
+        print_rules(&cfg);
+        return Ok(0);
+    }
+
     let diff_text = read_diff_input(&cli)?;
-    let report = analyze_diff(&diff_text)?;
+    let report = analyze_diff_with_config(&diff_text, &cfg)?;
     let rendered = render(&report, cli.format.into())?;
     print!("{rendered}");
 
-    let failed = match cli.fail_on {
-        FailOnArg::Warning => !report.findings.is_empty(),
-        FailOnArg::Error => report
-            .findings
-            .iter()
-            .any(|f| f.severity == Severity::Error),
-    };
-
+    let failed = cfg.should_fail(report.summary.errors, report.summary.warnings);
     Ok(if failed { 1 } else { 0 })
 }
 
