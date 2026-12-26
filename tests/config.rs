@@ -292,3 +292,65 @@ index 1111111..2222222 100644
     assert!(!xss_html.contains("<script>alert(1)</script>"));
     assert!(xss_html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
 }
+
+#[test]
+fn cli_receipt_flag_is_deterministic_on_pass_and_fail() {
+    use testwash::receipt::sha256_hex;
+
+    let dir = tempdir().unwrap();
+    let r1_path = dir.path().join("r1.json");
+    let r2_path = dir.path().join("r2.json");
+    let pass_path = dir.path().join("pass.json");
+
+    // Failing run written twice must be byte-identical
+    Command::cargo_bin("testwash")
+        .unwrap()
+        .args(["--no-config", "--receipt", r1_path.to_str().unwrap()])
+        .write_stdin(SAMPLE_DIFF)
+        .assert()
+        .code(1);
+    Command::cargo_bin("testwash")
+        .unwrap()
+        .args(["--no-config", "--receipt", r2_path.to_str().unwrap()])
+        .write_stdin(SAMPLE_DIFF)
+        .assert()
+        .code(1);
+
+    let r1_text = fs::read_to_string(&r1_path).unwrap();
+    let r2_text = fs::read_to_string(&r2_path).unwrap();
+    assert_eq!(r1_text, r2_text);
+
+    let r1_json: serde_json::Value = serde_json::from_str(&r1_text).unwrap();
+    assert_eq!(r1_json["schema_version"], 1);
+    assert_eq!(r1_json["tool"], "testwash");
+    assert_eq!(r1_json["verdict"], "fail");
+    assert_eq!(r1_json["diff_sha256"], sha256_hex(SAMPLE_DIFF.as_bytes()));
+    assert_eq!(r1_json["policy_modified"], false);
+    assert_eq!(r1_json["policy_weakened"], false);
+    assert_eq!(r1_json["ci_weakened"], false);
+
+    // Passing run with clean diff writes verdict == "pass"
+    let clean_diff = r#"diff --git a/src/lib.rs b/src/lib.rs
+index 1111111..2222222 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1,2 +1,3 @@
+ pub fn add(a: i32, b: i32) -> i32 {
++    // safe
+     a + b
+ }
+"#;
+    Command::cargo_bin("testwash")
+        .unwrap()
+        .args(["--no-config", "--receipt", pass_path.to_str().unwrap()])
+        .write_stdin(clean_diff)
+        .assert()
+        .code(0);
+
+    let pass_json: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&pass_path).unwrap()).unwrap();
+    assert_eq!(pass_json["verdict"], "pass");
+    assert_eq!(pass_json["errors"], 0);
+    assert_eq!(pass_json["warnings"], 0);
+    assert_eq!(pass_json["diff_sha256"], sha256_hex(clean_diff.as_bytes()));
+}

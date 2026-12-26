@@ -6,6 +6,7 @@ pub mod diff;
 pub mod model;
 pub mod output;
 pub mod policy_diff;
+pub mod receipt;
 pub mod rules;
 
 use std::collections::BTreeSet;

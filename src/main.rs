@@ -12,6 +12,7 @@ use testwash::config::{
 };
 use testwash::demo::DEMO_DIFF;
 use testwash::output::{render, render_hook, OutputFormat};
+use testwash::receipt::VerificationReceipt;
 use testwash::rules::RULES;
 
 const DEFAULT_MAX_DIFF_BYTES: usize = 64 * 1024 * 1024;
@@ -111,6 +112,10 @@ struct Cli {
     /// Write output atomically to a file instead of stdout
     #[arg(long, short = 'o', value_name = "PATH")]
     output: Option<PathBuf>,
+
+    /// Write a deterministic JSON verification receipt atomically to a file
+    #[arg(long, value_name = "PATH")]
+    receipt: Option<PathBuf>,
 
     /// Path to a testwash TOML config file (defaults to ./testwash.toml if present)
     #[arg(long, value_name = "PATH", conflicts_with = "no_config")]
@@ -529,6 +534,11 @@ fn run() -> Result<u8> {
         );
     }
     let failed = cfg.should_fail(report.summary.errors, report.summary.warnings);
+    if let Some(receipt_path) = cli.receipt.as_deref() {
+        let receipt = VerificationReceipt::from_run(&cfg, &diff_text, &report, failed)?;
+        let receipt_json = receipt.to_json_pretty()?;
+        write_atomic(receipt_path, &receipt_json)?;
+    }
     let rendered = if matches!(cli.format, FormatArg::Hook) {
         render_hook(&report, failed)?
     } else {
