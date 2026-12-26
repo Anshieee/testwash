@@ -111,6 +111,24 @@ pub const RULES: &[RuleMeta] = &[
         default_severity: Severity::Error,
     },
     RuleMeta {
+        id: "go/deleted-test",
+        name: "GoDeletedTest",
+        short_description: "Go test function (func Test*) was deleted",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
+        id: "go/added-skip",
+        name: "GoAddedSkip",
+        short_description: "Go test skip (t.Skip / t.Skipf / t.SkipNow / b.Skip) was added",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
+        id: "go/assertion-weakened",
+        name: "GoAssertionWeakened",
+        short_description: "Go test assertion (t.Fatal / t.Error / require.* / assert.*) was removed",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
         id: "diff/test-file-renamed",
         name: "TestFileRenamed",
         short_description: "Test file was renamed to a non-test path, dropping it from test discovery",

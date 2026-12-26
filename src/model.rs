@@ -8,6 +8,7 @@ pub enum Language {
     JavaScript,
     TypeScript,
     Tsx,
+    Go,
 }
 
 impl Language {
@@ -15,6 +16,8 @@ impl Language {
         let lower = path.to_ascii_lowercase();
         if lower.ends_with(".rs") {
             Some(Self::Rust)
+        } else if lower.ends_with(".go") {
+            Some(Self::Go)
         } else if lower.ends_with(".py") || lower.ends_with(".pyi") {
             Some(Self::Python)
         } else if lower.ends_with(".tsx") {
@@ -39,6 +42,7 @@ impl Language {
             Self::JavaScript => "javascript",
             Self::TypeScript => "typescript",
             Self::Tsx => "tsx",
+            Self::Go => "go",
         }
     }
 }

@@ -1,3 +1,4 @@
+mod go;
 mod js;
 mod python;
 mod rust;
@@ -72,12 +73,14 @@ pub fn analyze_files(files: &[FileDiff]) -> Result<Vec<Finding>> {
         let bucket = match lang {
             Language::Rust => "rust",
             Language::Python => "python",
+            Language::Go => "go",
             Language::JavaScript | Language::TypeScript | Language::Tsx => "js",
         };
 
         let res = match lang {
             Language::Rust => rust::analyze(file)?,
             Language::Python => python::analyze(file)?,
+            Language::Go => go::analyze(file)?,
             Language::JavaScript | Language::TypeScript | Language::Tsx => js::analyze(file, lang)?,
         };
 

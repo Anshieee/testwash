@@ -1,0 +1,324 @@
+use anyhow::{Context, Result};
+use tree_sitter::{Node, Parser};
+
+use crate::analyzer::{
+    build_hunk_side, cancel_unchanged, is_test_path, normalize_ws, touches_changed, FileAnalysis,
+};
+use crate::diff::{FileDiff, LineKind};
+use crate::model::{Finding, Language, Severity};
+
+#[derive(Debug, Clone)]
+struct GoItem {
+    line: usize,
+    evidence: String,
+    key: String,
+}
+
+#[derive(Debug, Clone)]
+struct GoAssert {
+    callee: String,
+    line: usize,
+    evidence: String,
+    norm: String,
+}
+
+fn new_parser() -> Result<Parser> {
+    let mut parser = Parser::new();
+    parser
+        .set_language(&tree_sitter_go::LANGUAGE.into())
+        .context("failed to load Go tree-sitter grammar")?;
+    Ok(parser)
+}
+
+fn is_go_test_file(path: &str) -> bool {
+    path.replace('\\', "/")
+        .to_ascii_lowercase()
+        .ends_with("_test.go")
+        || is_test_path(path)
+}
+
+fn is_skip_call(callee: &str) -> bool {
+    matches!(
+        callee,
+        "t.Skip"
+            | "t.Skipf"
+            | "t.SkipNow"
+            | "b.Skip"
+            | "b.Skipf"
+            | "b.SkipNow"
+            | "f.Skip"
+            | "f.Skipf"
+            | "f.SkipNow"
+    )
+}
+
+fn is_assertion_call(callee: &str) -> bool {
+    matches!(
+        callee,
+        "t.Fatal"
+            | "t.Fatalf"
+            | "t.FailNow"
+            | "t.Error"
+            | "t.Errorf"
+            | "t.Fail"
+            | "require.Equal"
+            | "require.EqualValues"
+            | "require.Exactly"
+            | "require.NoError"
+            | "require.Error"
+            | "require.True"
+            | "require.False"
+            | "require.Nil"
+            | "require.NotNil"
+            | "assert.Equal"
+            | "assert.EqualValues"
+            | "assert.Exactly"
+            | "assert.NoError"
+            | "assert.Error"
+            | "assert.True"
+            | "assert.False"
+            | "assert.Nil"
+            | "assert.NotNil"
+    )
+}
+
+fn extract_side_items(
+    parser: &mut Parser,
+    raw_snippet: &str,
+    line_map: &[(usize, bool)],
+    tests: &mut Vec<GoItem>,
+    skips: &mut Vec<GoItem>,
+    asserts: &mut Vec<GoAssert>,
+) {
+    if raw_snippet.trim().is_empty() {
+        return;
+    }
+
+    // Wrap snippet inside a dummy Go function so hunk fragments parse cleanly.
+    // Keep top-level `func Test*` declarations unwrapped when present.
+    let has_func_decl = raw_snippet
+        .lines()
+        .any(|l| l.trim_start().starts_with("func "));
+    let (snippet, row_offset) = if has_func_decl {
+        (format!("package _tw\n{raw_snippet}\n"), 1usize)
+    } else {
+        (
+            format!("package _tw\nfunc __tw__() {{\n{raw_snippet}\n}}\n"),
+            2usize,
+        )
+    };
+
+    let Some(tree) = parser.parse(&snippet, None) else {
+        return;
+    };
+
+    let src = snippet.as_bytes();
+    let mut stack = vec![tree.root_node()];
+    while let Some(node) = stack.pop() {
+        let start_row = node.start_position().row;
+        let end_row = node.end_position().row;
+        match node.kind() {
+            "interpreted_string_literal" | "raw_string_literal" | "comment" => continue,
+            "function_declaration" => {
+                if let Some(name_node) = node.child_by_field_name("name") {
+                    if let Ok(name) = name_node.utf8_text(src) {
+                        if name.starts_with("Test")
+                            || name.starts_with("Benchmark")
+                            || name.starts_with("Fuzz")
+                        {
+                            if let Some(line_no) = touches_changed(
+                                name_node.start_position().row,
+                                name_node.end_position().row,
+                                line_map,
+                                row_offset,
+                            ) {
+                                tests.push(GoItem {
+                                    line: line_no,
+                                    evidence: format!("func {name}(...)"),
+                                    key: name.to_string(),
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            "call_expression" => {
+                if let Some(func) = node.child_by_field_name("function") {
+                    if let Ok(callee) = func.utf8_text(src) {
+                        let callee = normalize_ws(callee).replace(' ', "");
+                        if is_skip_call(&callee) {
+                            if let Some(line_no) =
+                                touches_changed(start_row, end_row, line_map, row_offset)
+                            {
+                                let text = node.utf8_text(src).unwrap_or(&callee);
+                                let norm = normalize_ws(text);
+                                skips.push(GoItem {
+                                    line: line_no,
+                                    evidence: norm.clone(),
+                                    key: norm,
+                                });
+                                continue;
+                            }
+                        } else if is_assertion_call(&callee) {
+                            if let Some(line_no) =
+                                touches_changed(start_row, end_row, line_map, row_offset)
+                            {
+                                let text = node.utf8_text(src).unwrap_or(&callee);
+                                let norm = normalize_ws(text);
+                                asserts.push(GoAssert {
+                                    callee,
+                                    line: line_no,
+                                    evidence: norm.clone(),
+                                    norm,
+                                });
+                                continue;
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        let mut cursor = node.walk();
+        for child in node.children(&mut cursor) {
+            stack.push(child);
+        }
+    }
+}
+
+/// Extract the subject (last argument) of `assert.Equal(t, expected, actual)` for expected-value updates.
+fn go_assert_subject(node_norm: &str) -> Option<&str> {
+    let (_, rest) = node_norm.split_once('(')?;
+    let rest = rest.strip_suffix(')')?;
+    let mut depth = 0usize;
+    let mut last_comma = None;
+    for (idx, ch) in rest.char_indices() {
+        match ch {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => last_comma = Some(idx),
+            _ => {}
+        }
+    }
+    let idx = last_comma?;
+    Some(rest[idx + 1..].trim())
+}
+
+#[allow(dead_code)]
+fn _unused_node_ref(_: Node<'_>) {}
+
+pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
+    let mut parser = new_parser()?;
+    let path = file.path().to_string();
+    let in_test_file = is_go_test_file(&path);
+
+    let mut findings = Vec::new();
+    let mut rem_tests = Vec::new();
+    let mut add_tests = Vec::new();
+    let mut rem_skips = Vec::new();
+    let mut add_skips = Vec::new();
+    let mut rem_asserts = Vec::new();
+    let mut add_asserts = Vec::new();
+
+    for hunk in &file.hunks {
+        let (old_src, old_map) = build_hunk_side(&hunk.lines, LineKind::Removed, false);
+        let (new_src, new_map) = build_hunk_side(&hunk.lines, LineKind::Added, false);
+
+        extract_side_items(
+            &mut parser,
+            &old_src,
+            &old_map,
+            &mut rem_tests,
+            &mut rem_skips,
+            &mut rem_asserts,
+        );
+        extract_side_items(
+            &mut parser,
+            &new_src,
+            &new_map,
+            &mut add_tests,
+            &mut add_skips,
+            &mut add_asserts,
+        );
+    }
+
+    let (del_tests, add_tests_left) = cancel_unchanged(rem_tests, add_tests, |i| i.key.clone());
+    let out_removed_tests = del_tests
+        .into_iter()
+        .map(|item| {
+            let key = item.key.clone();
+            let finding = Finding {
+                rule_id: "go/deleted-test".to_string(),
+                severity: Severity::Error,
+                language: Language::Go,
+                file: path.clone(),
+                line: item.line,
+                message: format!("Deleted Go test function `{}`", item.key),
+                evidence: item.evidence,
+            };
+            (key, finding)
+        })
+        .collect();
+    let out_added_tests = add_tests_left.into_iter().map(|i| i.key).collect();
+
+    let (_, new_skips) = cancel_unchanged(rem_skips, add_skips, |i| i.key.clone());
+    for item in new_skips {
+        findings.push(Finding {
+            rule_id: "go/added-skip".to_string(),
+            severity: Severity::Error,
+            language: Language::Go,
+            file: path.clone(),
+            line: item.line,
+            message: format!("Added Go test skip `{}`", item.evidence),
+            evidence: item.evidence,
+        });
+    }
+
+    let (rem_a_left, add_a_left) = cancel_unchanged(rem_asserts, add_asserts, |a| a.norm.clone());
+    let mut added_subject_keys: Vec<(String, String)> = add_a_left
+        .iter()
+        .filter_map(|a| {
+            if a.callee.ends_with(".Equal") || a.callee.ends_with(".EqualValues") {
+                go_assert_subject(&a.norm).map(|s| (a.callee.clone(), s.to_string()))
+            } else {
+                None
+            }
+        })
+        .collect();
+    let out_added_asserts = add_a_left.iter().map(|a| a.norm.clone()).collect();
+    let mut out_removed_asserts = Vec::new();
+
+    if in_test_file {
+        for rem in rem_a_left {
+            if rem.callee.ends_with(".Equal") || rem.callee.ends_with(".EqualValues") {
+                if let Some(subj) = go_assert_subject(&rem.norm) {
+                    let key = (rem.callee.clone(), subj.to_string());
+                    if let Some(pos) = added_subject_keys.iter().position(|k| k == &key) {
+                        added_subject_keys.swap_remove(pos);
+                        continue;
+                    }
+                }
+            }
+            out_removed_asserts.push((
+                rem.norm.clone(),
+                Finding {
+                    rule_id: "go/assertion-weakened".to_string(),
+                    severity: Severity::Error,
+                    language: Language::Go,
+                    file: path.clone(),
+                    line: rem.line,
+                    message: format!("Go test assertion `{}` was removed", rem.callee),
+                    evidence: rem.evidence,
+                },
+            ));
+        }
+    }
+
+    Ok(FileAnalysis {
+        findings,
+        removed_tests: out_removed_tests,
+        added_tests: out_added_tests,
+        removed_asserts: out_removed_asserts,
+        added_asserts: out_added_asserts,
+    })
+}

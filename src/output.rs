@@ -124,43 +124,154 @@ fn render_html(report: &Report) -> String {
 <title>testwash report — {status_label}</title>
 <style>
   :root {{
-    color-scheme: light dark;
-    --bg: #0d1117; --card: #161b22; --border: #30363d; --text: #e6edf3; --muted: #8b949e;
-    --err: #f85149; --warn: #d29922; --ok: #3fb950;
+    --bg-top: #141414;
+    --bg-mid: #1f1f1f;
+    --bg-bot: #0b0b0b;
+    --panel: linear-gradient(180deg, #2a2a2a 0%, #1d1d1d 100%);
+    --panel-flat: #191919;
+    --line: #5a5a5a;
+    --line-soft: #3a3a3a;
+    --white: #f8f8f8;
+    --grey: #cfcfcf;
+    --dim: #9a9a9a;
+    --err-bg: #f8f8f8;
+    --err-fg: #0b0b0b;
+    --warn-bg: #8a8a8a;
+    --warn-fg: #0b0b0b;
+    --ok-bg: #3b3b3b;
+    --ok-fg: #f8f8f8;
   }}
-  @media (prefers-color-scheme: light) {{
-    :root {{ --bg: #f6f8fa; --card: #ffffff; --border: #d0d7de; --text: #1f2328; --muted: #656d76; }}
+  * {{ box-sizing: border-box; }}
+  body {{
+    margin: 0;
+    min-height: 100vh;
+    font-family: "Cascadia Mono", "Lucida Console", "Consolas", "SFMono-Regular", "Courier New", monospace;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--white);
+    background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-mid) 50%, var(--bg-bot) 100%);
   }}
-  body {{ margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }}
-  main {{ max-width: 980px; margin: 2rem auto; padding: 0 1rem; }}
-  header {{ display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1.25rem; }}
-  h1 {{ margin: 0; font-size: 1.4rem; }}
-  .sub {{ color: var(--muted); font-size: 0.9rem; margin-top: 0.2rem; }}
-  .cards {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; margin-bottom: 1.25rem; }}
-  .card {{ background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 0.85rem 1rem; }}
-  .card .k {{ color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }}
-  .card .v {{ font-size: 1.5rem; font-weight: 700; margin-top: 0.2rem; }}
-  .badge {{ display: inline-block; padding: 0.2rem 0.5rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700; color: #fff; }}
-  .badge.error {{ background: var(--err); }}
-  .badge.warning {{ background: var(--warn); }}
-  .badge.clean {{ background: var(--ok); }}
-  table {{ width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }}
-  th, td {{ text-align: left; padding: 0.75rem 0.9rem; border-bottom: 1px solid var(--border); vertical-align: top; }}
-  th {{ font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }}
-  tr:last-child td {{ border-bottom: none; }}
-  .mono {{ font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; white-space: nowrap; }}
-  .msg {{ font-weight: 600; margin-bottom: 0.35rem; }}
-  .ev {{ margin: 0; padding: 0.45rem 0.6rem; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); font-size: 0.8rem; overflow-x: auto; white-space: pre-wrap; }}
-  .empty {{ text-align: center; color: var(--muted); padding: 2rem; }}
-  footer {{ margin-top: 1rem; color: var(--muted); font-size: 0.8rem; text-align: center; }}
+  main {{
+    max-width: 1040px;
+    margin: 28px auto;
+    padding: 0 20px 28px;
+  }}
+  header {{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    padding: 18px 22px;
+    background: linear-gradient(90deg, #323232 0%, #202020 55%, #161616 100%);
+    border: 2px solid var(--white);
+    box-shadow: 4px 4px 0 #000000;
+    margin-bottom: 20px;
+  }}
+  h1 {{
+    margin: 0;
+    font-size: 20px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--white);
+  }}
+  .sub {{
+    color: var(--grey);
+    font-size: 12px;
+    margin-top: 4px;
+    letter-spacing: 0.03em;
+  }}
+  .cards {{
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+  }}
+  .card {{
+    background: var(--panel);
+    border: 2px solid var(--line);
+    box-shadow: 3px 3px 0 #000000;
+    padding: 14px 16px;
+  }}
+  .card .k {{
+    color: var(--grey);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }}
+  .card .v {{
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--white);
+    margin-top: 4px;
+    letter-spacing: 0.04em;
+  }}
+  .badge {{
+    display: inline-block;
+    padding: 4px 10px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    border: 2px solid var(--white);
+    box-shadow: 2px 2px 0 #000000;
+  }}
+  .badge.error {{ background: var(--err-bg); color: var(--err-fg); }}
+  .badge.warning {{ background: var(--warn-bg); color: var(--warn-fg); border-color: var(--grey); }}
+  .badge.clean {{ background: var(--ok-bg); color: var(--ok-fg); }}
+  table {{
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    background: var(--panel-flat);
+    border: 2px solid var(--white);
+    box-shadow: 4px 4px 0 #000000;
+  }}
+  thead tr {{
+    background: linear-gradient(90deg, #3a3a3a 0%, #262626 100%);
+  }}
+  th, td {{
+    text-align: left;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--line-soft);
+    vertical-align: top;
+  }}
+  th {{
+    font-size: 11px;
+    color: var(--white);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    border-bottom: 2px solid var(--line);
+  }}
+  tbody tr:nth-child(even) {{ background: #202020; }}
+  tbody tr:last-child td {{ border-bottom: none; }}
+  .mono {{ font-size: 12px; color: var(--white); white-space: nowrap; }}
+  .msg {{ font-weight: 700; color: var(--white); margin-bottom: 6px; }}
+  .ev {{
+    margin: 0;
+    padding: 8px 10px;
+    background: linear-gradient(180deg, #101010 0%, #181818 100%);
+    border: 1px solid var(--line);
+    color: var(--grey);
+    font-size: 12px;
+    overflow-x: auto;
+    white-space: pre-wrap;
+  }}
+  .empty {{ text-align: center; color: var(--grey); padding: 28px; }}
+  footer {{
+    margin-top: 18px;
+    color: var(--dim);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-align: center;
+  }}
 </style>
 </head>
 <body>
 <main>
   <header>
     <div>
-      <h1>testwash report</h1>
-      <div class="sub">Offline static analysis &middot; zero LLM &middot; v{version}</div>
+      <h1>[ testwash :: report ]</h1>
+      <div class="sub">OFFLINE STATIC GATE // ZERO LLM // v{version}</div>
     </div>
     <span class="badge {status_class}">{status_label}</span>
   </header>
@@ -172,13 +283,13 @@ fn render_html(report: &Report) -> String {
   </section>
   <table>
     <thead>
-      <tr><th>Severity</th><th>Rule</th><th>Location</th><th>Details</th></tr>
+      <tr><th>Level</th><th>Rule</th><th>Location</th><th>Details</th></tr>
     </thead>
     <tbody>
       {rows}
     </tbody>
   </table>
-  <footer>Generated locally by <a href="https://github.com/Echolonius/testwash" style="color:inherit">testwash</a> &middot; no scripts, no network requests.</footer>
+  <footer>GENERATED LOCALLY BY <a href="https://github.com/Echolonius/testwash" style="color:#f8f8f8">TESTWASH</a> // NO SCRIPTS // NO NETWORK // CSP: DEFAULT-SRC 'NONE'</footer>
 </main>
 </body>
 </html>

@@ -34,6 +34,7 @@ ignore = [
 rust = true
 python = true
 js = true
+go = true
 
 # Per-rule overrides: "error", "warn" (or "warning"), or "off"
 # Supports wildcards like "python/*" = "off" or exact IDs like "rust/added-allow" = "off".
@@ -95,6 +96,7 @@ pub struct LanguageConfig {
     pub rust: Option<bool>,
     pub python: Option<bool>,
     pub js: Option<bool>,
+    pub go: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -168,6 +170,7 @@ impl Config {
             Language::JavaScript | Language::TypeScript | Language::Tsx => {
                 self.languages.js.unwrap_or(true)
             }
+            Language::Go => self.languages.go.unwrap_or(true),
         }
     }
 
@@ -189,6 +192,7 @@ impl Config {
                 "rust" => self.languages.rust == Some(false),
                 "python" => self.languages.python == Some(false),
                 "js" => self.languages.js == Some(false),
+                "go" => self.languages.go == Some(false),
                 _ => false,
             };
             if lang_disabled {
@@ -243,7 +247,7 @@ pub fn is_valid_rule_selector(key: &str) -> bool {
         return true;
     }
     if let Some(prefix) = key.strip_suffix("/*") {
-        return matches!(prefix, "rust" | "python" | "js" | "diff");
+        return matches!(prefix, "rust" | "python" | "js" | "go" | "diff");
     }
     RULES.iter().any(|r| r.id == key)
 }

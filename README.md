@@ -2,7 +2,7 @@
 
 Fast, zero-LLM, cross-language **test-weakening CI gate** written in Rust with `tree-sitter`.
 
-`testwash` scans a `git diff` (via file, stdin, or `--base`/`--head`) and catches deleted tests, newly skipped tests, lint/type suppressions, swallowed errors, loosened tolerances, and weakened assertions across **Rust**, **Python**, and **TypeScript/JavaScript** — using real AST parsing so string literals, docstrings, comments, and moved/reformatted tests don't trigger false positives.
+`testwash` scans a `git diff` (via file, stdin, or `--base`/`--head`) and catches deleted tests, newly skipped tests, lint/type suppressions, swallowed errors, loosened tolerances, and weakened assertions across **Rust**, **Python**, **TypeScript/JavaScript**, and **Go** — using real AST parsing so string literals, docstrings, comments, and moved/reformatted tests don't trigger false positives.
 
 ![testwash standalone offline HTML report showing findings across TypeScript, Rust, and Python](docs/report-preview.png)
 
@@ -113,6 +113,9 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
 | `js/added-todo` | warning | Newly added `.todo(` placeholder test |
 | `js/added-suppression` | warning | Newly added `eslint-disable` / `@ts-ignore` / `@ts-expect-error` comment |
 | `js/assertion-weakened` | error | `expect().toBe`/`.toEqual`/`.toStrictEqual` weakened to `.toBeDefined`/`.toBeTruthy` or removed |
+| `go/deleted-test` | error | Deleted Go test function (`func Test*`, `Benchmark*`, `Fuzz*`) |
+| `go/added-skip` | error | Newly added `t.Skip` / `t.Skipf` / `t.SkipNow` / `b.Skip` |
+| `go/assertion-weakened` | error | Removed `t.Fatal` / `t.Error` / `require.*` / `assert.*` in `*_test.go` |
 | `diff/test-file-renamed` | error | Test file renamed out of test discovery (or to a non-code extension) |
 
 ## GitHub Action
@@ -183,6 +186,15 @@ testwash --no-config --base origin/main
 - JS/TS variable alias tracking (e.g. `const skipIt = it.skip; skipIt("...", ...)`) is not yet resolved across statements (planned for v0.2).
 - `it.each` → `it.skip.each` emits both `js/added-skip` and `js/deleted-test`.
 - Non-trivial assertion weakenings (e.g. `assert x == 1` → `assert x > 0` or `expect(x).toBe(1)` → `toBeGreaterThan(0)`) are reported as removed assertions rather than paired weakenings.
+
+## For AI Coding Agents
+
+`testwash` is designed to be safe and effortless for agents and automation to integrate:
+
+- **Zero runtime / zero network:** single `6.43 MB` binary, deterministic exit codes (`0` clean, `1` findings, `2` error).
+- **Discoverable:** run `testwash --list-rules` or `testwash --print-default-config`.
+- **Machine-readable:** `--format json` and `--format sarif` (v2.1.0), plus atomic `--output <path>`.
+- **Zero lock-in:** remove the binary (and optional `testwash.toml`) to uninstall completely.
 
 ## License
 

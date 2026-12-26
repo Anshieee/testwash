@@ -267,3 +267,36 @@ index 1111111..2222222 100644
         .iter()
         .any(|f| f.rule_id == "python/tolerance-loosened"));
 }
+
+#[test]
+fn go_deleted_skip_removed_assert_and_expected_value_update() {
+    let diff = r#"diff --git a/pkg/auth/auth_test.go b/pkg/auth/auth_test.go
+index 1111111..2222222 100644
+--- a/pkg/auth/auth_test.go
++++ b/pkg/auth/auth_test.go
+@@ -1,10 +1,11 @@
+-func TestExpiredToken(t *testing.T) {
+-    t.Fatal("expired")
+-}
+ func TestValidToken(t *testing.T) {
++    t.Skip("flaky")
+     require.Equal(t, 200, status)
+ }
+ func TestExpectedUpdate(t *testing.T) {
+-    assert.Equal(t, 5, add(2, 2))
++    assert.Equal(t, 4, add(2, 2))
+ }
+"#;
+    let r = analyze_diff(diff).unwrap();
+    let ids: Vec<&str> = r.findings.iter().map(|f| f.rule_id.as_str()).collect();
+    assert!(ids.contains(&"go/deleted-test"), "got {ids:?}");
+    assert!(ids.contains(&"go/added-skip"), "got {ids:?}");
+    assert!(ids.contains(&"go/assertion-weakened"), "got {ids:?}");
+    assert_eq!(
+        ids.iter()
+            .filter(|id| **id == "go/assertion-weakened")
+            .count(),
+        1,
+        "only t.Fatal removal should fire, not expected-value update: {ids:?}"
+    );
+}
