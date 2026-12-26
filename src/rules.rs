@@ -225,6 +225,12 @@ pub const RULES: &[RuleMeta] = &[
         default_severity: Severity::Error,
     },
     RuleMeta {
+        id: "diff/test-file-deleted",
+        name: "TestFileDeleted",
+        short_description: "Test file in a language without a dedicated AST analyzer (e.g., .dart, .swift) was deleted",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
         id: "diff/line-truncated",
         name: "DiffLineTruncated",
         short_description: "A diff line in a test file exceeded the 8 KiB parser cap and could hide weakenings",

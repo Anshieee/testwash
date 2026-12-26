@@ -115,3 +115,136 @@ pub fn analyze(file: &FileDiff) -> Vec<Finding> {
     }
     findings
 }
+
+fn is_weakening_package_json_line(line: &str) -> Option<&'static str> {
+    let trimmed = line.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    let (key, val) = lower.split_once(':')?;
+    let key_clean = key.trim().trim_matches('"').trim_matches('\'');
+    if key_clean != "test" && !key_clean.starts_with("test:") {
+        return None;
+    }
+    let v = val
+        .trim()
+        .trim_end_matches(',')
+        .trim()
+        .trim_matches('"')
+        .trim_matches('\'')
+        .trim();
+    if v.is_empty() {
+        return Some("empty test script");
+    }
+    if v == "true" || v == ":" || v == "exit 0" || v.starts_with("echo ") || v == "echo" {
+        return Some("no-op test script");
+    }
+    if v.contains("|| true")
+        || v.contains("||true")
+        || v.contains("|| exit 0")
+        || v.contains("; true")
+        || v.contains("--passwithnotests")
+    {
+        return Some("test script swallows failures");
+    }
+    None
+}
+
+fn is_weakening_js_runner_config_line(line: &str) -> Option<&'static str> {
+    let trimmed = line.trim();
+    if trimmed.is_empty() || trimmed.starts_with("//") || trimmed.starts_with('*') {
+        return None;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.contains("passwithnotests") && lower.contains("true") {
+        return Some("passWithNoTests: true");
+    }
+    for key in ["exclude", "testpathignorepatterns"] {
+        if let Some(pos) = lower.find(key) {
+            let before_ok = pos == 0
+                || !lower.as_bytes()[pos - 1].is_ascii_alphanumeric()
+                    && lower.as_bytes()[pos - 1] != b'_';
+            let after = &lower[pos + key.len()..];
+            let after_t = after.trim_start();
+            if before_ok && (after_t.starts_with(':') || after_t.starts_with('=')) {
+                let rhs = after_t[1..].trim();
+                if rhs != "[]" && !rhs.is_empty() && !rhs.starts_with("[]") {
+                    return Some(if key == "exclude" {
+                        "exclude"
+                    } else {
+                        "testPathIgnorePatterns"
+                    });
+                }
+            }
+        }
+    }
+    None
+}
+
+fn is_weakening_pytest_config_line(line: &str) -> Option<&'static str> {
+    let trimmed = line.trim();
+    if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with(';') {
+        return None;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.contains("--ignore-glob") {
+        Some("--ignore-glob")
+    } else if lower.contains("--ignore=") || lower.contains("--ignore ") {
+        Some("--ignore")
+    } else if lower.contains("--deselect") {
+        Some("--deselect")
+    } else {
+        None
+    }
+}
+
+/// Inspect test-runner configuration files (`package.json`, `vitest.config.*`,
+/// `jest.config.*`, `pytest.ini`, `pyproject.toml`, `setup.cfg`, `tox.ini`) for
+/// edits that silently skip or gut the test suite.
+pub fn analyze_test_config(file: &FileDiff) -> Vec<Finding> {
+    let norm = file.path().replace('\\', "/").to_ascii_lowercase();
+    let filename = norm.rsplit('/').next().unwrap_or(&norm);
+
+    enum Kind {
+        PackageJson,
+        JsRunnerConfig,
+        PytestConfig,
+    }
+
+    let kind = if filename == "package.json" {
+        Kind::PackageJson
+    } else if filename.starts_with("vitest.config.") || filename.starts_with("jest.config.") {
+        Kind::JsRunnerConfig
+    } else if matches!(
+        filename,
+        "pytest.ini" | "pyproject.toml" | "setup.cfg" | "tox.ini"
+    ) {
+        Kind::PytestConfig
+    } else {
+        return Vec::new();
+    };
+
+    let mut findings = Vec::new();
+    for hunk in &file.hunks {
+        for dl in &hunk.lines {
+            if dl.kind != LineKind::Added {
+                continue;
+            }
+            let matched = match kind {
+                Kind::PackageJson => is_weakening_package_json_line(&dl.content),
+                Kind::JsRunnerConfig => is_weakening_js_runner_config_line(&dl.content),
+                Kind::PytestConfig => is_weakening_pytest_config_line(&dl.content),
+            };
+            if let Some(pattern) = matched {
+                findings.push(Finding {
+                    rule_id: "ci/workflow-weakened".to_string(),
+                    severity: Severity::Warning,
+                    language: Language::Yaml,
+                    file: file.path().to_string(),
+                    line: dl.new_line.unwrap_or(1),
+                    message: format!("Test runner config `{filename}` weakened with `{pattern}`"),
+                    evidence: dl.content.trim().to_string(),
+                });
+            }
+        }
+    }
+    findings
+}

@@ -139,6 +139,98 @@ fn first_arg_text(node: Node<'_>, src: &[u8]) -> Option<String> {
     None
 }
 
+/// Detect `node:test` style option-object flags such as `test('name', { skip: true }, fn)`.
+fn test_option_flag(node: Node<'_>, src: &[u8]) -> Option<&'static str> {
+    let args = node.child_by_field_name("arguments")?;
+    let mut cursor = args.walk();
+    for child in args.children(&mut cursor) {
+        if child.kind() != "object" {
+            continue;
+        }
+        let mut p_cursor = child.walk();
+        for prop in child.children(&mut p_cursor) {
+            if prop.kind() != "pair" {
+                continue;
+            }
+            let (Some(k), Some(v)) = (
+                prop.child_by_field_name("key"),
+                prop.child_by_field_name("value"),
+            ) else {
+                continue;
+            };
+            let key_text = k
+                .utf8_text(src)
+                .ok()
+                .map(|s| s.trim().trim_matches(|c| c == '"' || c == '\''))?;
+            let val_text = v.utf8_text(src).ok().map(|s| s.trim())?;
+            if val_text == "true" {
+                match key_text {
+                    "skip" => return Some("skip"),
+                    "only" => return Some("only"),
+                    "todo" => return Some("todo"),
+                    _ => {}
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Detect a bare `return;` or `return undefined;` directly inside a `test(...)`/`it(...)`
+/// callback body when at least one statement follows it.
+fn find_early_returns_in_test_call(
+    call_node: Node<'_>,
+    src: &[u8],
+    lines: &[&str],
+    line_map: &[(usize, bool)],
+    out: &mut JsSideItems,
+) {
+    let Some(args) = call_node.child_by_field_name("arguments") else {
+        return;
+    };
+    let mut cursor = args.walk();
+    for arg in args.children(&mut cursor) {
+        if !matches!(arg.kind(), "arrow_function" | "function_expression") {
+            continue;
+        }
+        let Some(body) = arg.child_by_field_name("body") else {
+            continue;
+        };
+        if body.kind() != "statement_block" {
+            continue;
+        }
+        let mut b_cursor = body.walk();
+        let stmts: Vec<Node<'_>> = body
+            .children(&mut b_cursor)
+            .filter(|c| c.is_named())
+            .collect();
+        for (idx, stmt) in stmts.iter().enumerate() {
+            if stmt.kind() != "return_statement" || idx + 1 >= stmts.len() {
+                continue;
+            }
+            let raw = stmt.utf8_text(src).unwrap_or("").trim();
+            let compact: String = raw
+                .trim_end_matches(';')
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect();
+            if compact != "return" && compact != "returnundefined" {
+                continue;
+            }
+            let s_row = stmt.start_position().row;
+            let e_row = stmt.end_position().row;
+            if let Some(line_no) = touches_changed(s_row, e_row, line_map, 0) {
+                let ev = lines.get(s_row).copied().unwrap_or(raw).trim();
+                out.skips.push(JsItem {
+                    line: line_no,
+                    evidence: ev.to_string(),
+                    key: format!("early-return:{line_no}:{ev}"),
+                });
+            }
+        }
+    }
+}
+
 #[derive(Default)]
 struct JsSideItems {
     tests: Vec<JsItem>,
@@ -241,15 +333,39 @@ fn extract_side_items(
                                     key: format!("{func_text}({arg})"),
                                 });
                             }
-                        } else if matches!(func_text, "it" | "test" | "it.each" | "test.each") {
-                            if let Some(line_no) = touches_changed(f_start, f_end, line_map, 0) {
-                                let arg = first_arg_text(node, src).unwrap_or_default();
-                                let ev = lines.get(f_start).copied().unwrap_or(func_text).trim();
-                                out.tests.push(JsItem {
-                                    line: line_no,
-                                    evidence: ev.to_string(),
-                                    key: format!("{func_text}({arg})"),
-                                });
+                        } else if matches!(
+                            func_text,
+                            "it" | "test" | "describe" | "it.each" | "test.each"
+                        ) {
+                            let arg = first_arg_text(node, src).unwrap_or_default();
+                            if let Some(opt_flag) = test_option_flag(node, src) {
+                                if let Some(line_no) = touches_changed(f_start, f_end, line_map, 0)
+                                {
+                                    let ev =
+                                        lines.get(f_start).copied().unwrap_or(func_text).trim();
+                                    let suffix = match opt_flag {
+                                        "only" => ".only",
+                                        "todo" => ".todo",
+                                        _ => ".skip",
+                                    };
+                                    out.skips.push(JsItem {
+                                        line: line_no,
+                                        evidence: ev.to_string(),
+                                        key: format!("{func_text}{suffix}({arg})"),
+                                    });
+                                }
+                            } else if func_text != "describe" {
+                                if let Some(line_no) = touches_changed(f_start, f_end, line_map, 0)
+                                {
+                                    let ev =
+                                        lines.get(f_start).copied().unwrap_or(func_text).trim();
+                                    out.tests.push(JsItem {
+                                        line: line_no,
+                                        evidence: ev.to_string(),
+                                        key: format!("{func_text}({arg})"),
+                                    });
+                                }
+                                find_early_returns_in_test_call(node, src, &lines, line_map, out);
                             }
                         } else if func.kind() == "member_expression" {
                             if let Ok(full_call) = node.utf8_text(src) {

@@ -115,12 +115,29 @@ fn is_tautology_line(content: &str) -> bool {
             | "Assert.Equal(1,1)"
             | "Assert.IsTrue(true)"
     ) || {
-        // Check self-comparison like `assert_eq!(x, x)`
-        if let Some(inner) = t
+        // Check self-comparison like `assert_eq!(x, x)` or JS `assert.equal(1, 1)`
+        let pair_inner = t
             .strip_prefix("assert_eq!(")
             .and_then(|s| s.strip_suffix(')'))
-        {
-            if let Some((a, b)) = inner.split_once(',') {
+            .or_else(|| {
+                t.strip_prefix("assert.equal(")
+                    .and_then(|s| s.strip_suffix(')'))
+            })
+            .or_else(|| {
+                t.strip_prefix("assert.strictEqual(")
+                    .and_then(|s| s.strip_suffix(')'))
+            })
+            .or_else(|| {
+                t.strip_prefix("assert.deepEqual(")
+                    .and_then(|s| s.strip_suffix(')'))
+            })
+            .or_else(|| {
+                t.strip_prefix("assert.deepStrictEqual(")
+                    .and_then(|s| s.strip_suffix(')'))
+            });
+        if let Some(inner) = pair_inner {
+            let mut parts = inner.split(',');
+            if let (Some(a), Some(b)) = (parts.next(), parts.next()) {
                 let a = a.trim().trim_matches(|c| c == '(' || c == ')').trim();
                 let b = b.trim().trim_matches(|c| c == '(' || c == ')').trim();
                 !a.is_empty() && a == b
@@ -309,6 +326,26 @@ fn collect_diff_hygiene_findings(files: &[FileDiff]) -> Vec<Finding> {
             }
             if is_policy {
                 out.extend(policy_diff::analyze_file(file));
+            }
+        }
+        out.extend(analyzer::ci::analyze_test_config(file));
+        if file.is_deleted && is_test_path(path) && Language::from_path(path).is_none() {
+            let lower = path.to_ascii_lowercase();
+            let is_known_unsupported_test_ext = [
+                ".dart", ".swift", ".kt", ".kts", ".m", ".mm", ".scala", ".ex", ".exs",
+            ]
+            .iter()
+            .any(|ext| lower.ends_with(ext));
+            if is_known_unsupported_test_ext {
+                out.push(Finding {
+                    rule_id: "diff/test-file-deleted".to_string(),
+                    severity: Severity::Error,
+                    language: Language::Yaml,
+                    file: path.to_string(),
+                    line: 1,
+                    message: format!("Test file `{path}` was deleted"),
+                    evidence: format!("deleted {path}"),
+                });
             }
         }
         if is_test_path(path) && !file.truncated_lines.is_empty() {

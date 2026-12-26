@@ -1,4 +1,4 @@
-mod ci;
+pub mod ci;
 mod csharp;
 mod go;
 mod java;
@@ -300,6 +300,10 @@ pub fn is_test_path(path: &str) -> bool {
         || filename.ends_with("_spec.rb")
         || filename.ends_with("test.php")
         || filename.ends_with("tests.php")
+        || filename.ends_with("_test.dart")
+        || filename.ends_with("tests.dart")
+        || filename.ends_with("test.swift")
+        || filename.ends_with("tests.swift")
         || filename == "conftest.py"
 }
 

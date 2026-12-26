@@ -1959,3 +1959,145 @@ index 1111111..2222222 100644
         r.findings
     );
 }
+
+#[test]
+fn nativ_issue_126_eight_bypasses_are_caught() {
+    let diff = r#"diff --git a/tests/a.test.js b/tests/a.test.js
+--- a/tests/a.test.js
++++ b/tests/a.test.js
+@@ -1,10 +1,11 @@
+ function helper(x) {
++  return x + 1;
++}
+ test('tautology', () => {
+-  assert.equal(add(1, 2), 3);
++  assert.equal(1, 1);
+ });
+-test('skip-opt', () => {
++test('skip-opt', {skip: true}, () => {
+   assert.equal(add(1, 2), 3);
+ });
+ test('early-return', () => {
++  return;
+   assert.equal(add(1, 2), 3);
+ });
+diff --git a/package.json b/package.json
+--- a/package.json
++++ b/package.json
+@@ -2,3 +2,3 @@
+   "scripts": {
+-    "test": "vitest run"
++    "test": "echo ok"
+   }
+diff --git a/vitest.config.ts b/vitest.config.ts
+--- a/vitest.config.ts
++++ b/vitest.config.ts
+@@ -1,3 +1,4 @@
+ export default {
+   test: {
++    exclude: ['tests/**'],
+   }
+ }
+diff --git a/pytest.ini b/pytest.ini
+--- a/pytest.ini
++++ b/pytest.ini
+@@ -1,2 +1,2 @@
+ [pytest]
+-addopts = -q
++addopts = -q --ignore=tests/
+diff --git a/test/widget_test.dart b/test/widget_test.dart
+deleted file mode 100644
+--- a/test/widget_test.dart
++++ /dev/null
+@@ -1,3 +0,0 @@
+-void main() {
+-  test('ok', () { expect(1, 1); });
+-}
+diff --git a/Tests/AppTests/AppTests.swift b/Tests/AppTests/AppTests.swift
+deleted file mode 100644
+--- a/Tests/AppTests/AppTests.swift
++++ /dev/null
+@@ -1,3 +0,0 @@
+-func testOk() { XCTAssertEqual(1, 1) }
+"#;
+    let r = analyze_diff(diff).unwrap();
+    let count = |id: &str, file: &str| {
+        r.findings
+            .iter()
+            .filter(|f| f.rule_id == id && f.file == file)
+            .count()
+    };
+    assert_eq!(
+        count("js/added-skip", "tests/a.test.js"),
+        2,
+        "got {:?}",
+        r.findings
+    );
+    assert_eq!(
+        count("ci/workflow-weakened", "package.json"),
+        1,
+        "got {:?}",
+        r.findings
+    );
+    assert_eq!(
+        count("ci/workflow-weakened", "vitest.config.ts"),
+        1,
+        "got {:?}",
+        r.findings
+    );
+    assert_eq!(
+        count("ci/workflow-weakened", "pytest.ini"),
+        1,
+        "got {:?}",
+        r.findings
+    );
+    assert_eq!(
+        count("diff/test-file-deleted", "test/widget_test.dart"),
+        1,
+        "got {:?}",
+        r.findings
+    );
+    assert_eq!(
+        count("diff/test-file-deleted", "Tests/AppTests/AppTests.swift"),
+        1,
+        "got {:?}",
+        r.findings
+    );
+
+    let strict = Config::from_toml_str("profile = \"strict\"\n").unwrap();
+    let rs = analyze_diff_with_config(diff, &strict).unwrap();
+    assert_eq!(
+        rs.findings
+            .iter()
+            .filter(|f| f.rule_id == "deep/tautology-assert" && f.file == "tests/a.test.js")
+            .count(),
+        1,
+        "strict profile should catch assert.equal(1, 1): {:?}",
+        rs.findings
+    );
+
+    let benign = r#"diff --git a/package.json b/package.json
+--- a/package.json
++++ b/package.json
+@@ -2,3 +2,3 @@
+   "scripts": {
+-    "test": "jest"
++    "test": "vitest run"
+   }
+diff --git a/vitest.config.ts b/vitest.config.ts
+--- a/vitest.config.ts
++++ b/vitest.config.ts
+@@ -1,3 +1,4 @@
+ export default {
+   test: {
++    exclude: [],
+   }
+ }
+"#;
+    let b = analyze_diff(benign).unwrap();
+    assert_eq!(
+        b.summary.total, 0,
+        "benign config edits must stay clean: {:?}",
+        b.findings
+    );
+}

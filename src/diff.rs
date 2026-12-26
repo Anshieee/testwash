@@ -138,8 +138,18 @@ pub fn is_policy_path(path: &str) -> bool {
         || filename == "testwash-baseline.json"
 }
 
+pub fn is_test_config_path(path: &str) -> bool {
+    let lower = path.replace('\\', "/").to_ascii_lowercase();
+    let filename = lower.rsplit('/').next().unwrap_or(&lower);
+    matches!(
+        filename,
+        "package.json" | "pytest.ini" | "pyproject.toml" | "setup.cfg" | "tox.ini"
+    ) || filename.starts_with("vitest.config.")
+        || filename.starts_with("jest.config.")
+}
+
 fn should_skip_path(path: &str) -> bool {
-    if is_policy_path(path) {
+    if is_policy_path(path) || is_test_config_path(path) {
         return false;
     }
     let lower = path.replace('\\', "/").to_ascii_lowercase();
