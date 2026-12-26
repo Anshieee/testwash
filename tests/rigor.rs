@@ -300,3 +300,93 @@ index 1111111..2222222 100644
         "only t.Fatal removal should fire, not expected-value update: {ids:?}"
     );
 }
+
+#[test]
+fn ci_workflow_weakened_detects_continue_on_error_and_or_true() {
+    let wf_diff = r#"diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 1111111..2222222 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -10,2 +10,5 @@
+     steps:
++      # continue-on-error: true
++      - run: cargo test || true
++        continue-on-error: true
+"#;
+    let r = analyze_diff(wf_diff).unwrap();
+    assert_eq!(
+        r.findings
+            .iter()
+            .filter(|f| f.rule_id == "ci/workflow-weakened")
+            .count(),
+        2,
+        "got {:?}",
+        r.findings
+    );
+
+    // Non-workflow YAML should not be flagged
+    let other = r#"diff --git a/config/app.yml b/config/app.yml
+index 1111111..2222222 100644
+--- a/config/app.yml
++++ b/config/app.yml
+@@ -1,1 +1,2 @@
++continue-on-error: true
+"#;
+    assert_eq!(analyze_diff(other).unwrap().summary.total, 0);
+}
+
+#[test]
+fn js_alias_skip_fn12_is_caught() {
+    let diff = r#"diff --git a/src/alias.test.js b/src/alias.test.js
+index 1111111..2222222 100644
+--- a/src/alias.test.js
++++ b/src/alias.test.js
+@@ -1,2 +1,4 @@
++const skipIt = it.skip;
++skipIt("hidden skip", () => {});
+"#;
+    let r = analyze_diff(diff).unwrap();
+    assert!(
+        r.findings.iter().any(|f| f.rule_id == "js/added-skip"),
+        "expected js/added-skip for aliased skip, got {:?}",
+        r.findings
+    );
+}
+
+#[test]
+fn inline_allow_comment_suppresses_only_when_enabled() {
+    let diff = r#"diff --git a/src/auth.rs b/src/auth.rs
+index 1111111..2222222 100644
+--- a/src/auth.rs
++++ b/src/auth.rs
+@@ -1,2 +1,4 @@
+ #[test]
++// testwash:allow intentional hardware-only test
++#[ignore]
+ fn hw_only() {}
+"#;
+    assert_eq!(analyze_diff(diff).unwrap().summary.total, 0);
+
+    let strict = Config::from_toml_str("allow_inline_comments = false\n").unwrap();
+    let r = analyze_diff_with_config(diff, &strict).unwrap();
+    assert_eq!(r.summary.total, 1);
+    assert_eq!(r.findings[0].rule_id, "rust/added-ignore");
+}
+
+#[test]
+fn markdown_output_renders_compact_table_and_escapes_pipes() {
+    let diff = r#"diff --git a/tests/test_md.py b/tests/test_md.py
+index 1111111..2222222 100644
+--- a/tests/test_md.py
++++ b/tests/test_md.py
+@@ -1,2 +1,3 @@
++@pytest.mark.skip(reason="a|b")
+ def test_md():
+     pass
+"#;
+    let r = analyze_diff(diff).unwrap();
+    let md = render(&r, OutputFormat::Markdown).unwrap();
+    assert!(md.contains("| Level | Rule | Location | Message |"));
+    assert!(md.contains("`python/added-skip`"));
+    assert!(md.contains("a\\|b"));
+}

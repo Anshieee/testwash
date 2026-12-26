@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::{Context, Result};
 use tree_sitter::{Node, Parser};
@@ -104,14 +104,20 @@ fn first_arg_text(node: Node<'_>, src: &[u8]) -> Option<String> {
     None
 }
 
+#[derive(Default)]
+struct JsSideItems {
+    tests: Vec<JsItem>,
+    skips: Vec<JsItem>,
+    suppressions: Vec<JsItem>,
+    expects: Vec<JsExpect>,
+    aliases: HashMap<String, String>,
+}
+
 fn extract_side_items(
     parser: &mut Parser,
     snippet: &str,
     line_map: &[(usize, bool)],
-    tests: &mut Vec<JsItem>,
-    skips: &mut Vec<JsItem>,
-    suppressions: &mut Vec<JsItem>,
-    expects: &mut Vec<JsExpect>,
+    out: &mut JsSideItems,
 ) {
     if snippet.trim().is_empty() {
         return;
@@ -155,7 +161,7 @@ fn extract_side_items(
                 if let Some(line_no) = touches_changed(start_row, end_row, line_map, 0) {
                     if let Ok(text) = node.utf8_text(src) {
                         if let Some(label) = is_suppression_comment(text) {
-                            suppressions.push(JsItem {
+                            out.suppressions.push(JsItem {
                                 line: line_no,
                                 evidence: text.trim().to_string(),
                                 key: format!("{label}:{}", normalize_ws(text)),
@@ -165,31 +171,46 @@ fn extract_side_items(
                 }
                 continue;
             }
+            "variable_declarator" => {
+                if let (Some(name_node), Some(val_node)) = (
+                    node.child_by_field_name("name"),
+                    node.child_by_field_name("value"),
+                ) {
+                    if let (Ok(alias_name), Ok(val_text)) =
+                        (name_node.utf8_text(src), val_node.utf8_text(src))
+                    {
+                        let alias_name = alias_name.trim();
+                        let val_norm = normalize_ws(val_text).replace(' ', "");
+                        if !alias_name.is_empty() && is_skip_or_only_callee(&val_norm) {
+                            out.aliases.insert(alias_name.to_string(), val_norm);
+                        }
+                    }
+                }
+            }
             "call_expression" => {
                 if let Some(func) = node.child_by_field_name("function") {
                     if let Ok(func_text) = func.utf8_text(src) {
-                        let func_text = normalize_ws(func_text).replace(' ', "");
+                        let raw_func_text = normalize_ws(func_text).replace(' ', "");
+                        let resolved = out.aliases.get(&raw_func_text).cloned();
+                        let func_text = resolved.as_deref().unwrap_or(&raw_func_text);
                         let f_start = func.start_position().row;
                         let f_end = func.end_position().row;
 
-                        if is_skip_or_only_callee(&func_text) {
+                        if is_skip_or_only_callee(func_text) {
                             if let Some(line_no) = touches_changed(f_start, f_end, line_map, 0) {
                                 let arg = first_arg_text(node, src).unwrap_or_default();
-                                let ev = lines.get(f_start).copied().unwrap_or(&func_text).trim();
-                                skips.push(JsItem {
+                                let ev = lines.get(f_start).copied().unwrap_or(func_text).trim();
+                                out.skips.push(JsItem {
                                     line: line_no,
                                     evidence: ev.to_string(),
                                     key: format!("{func_text}({arg})"),
                                 });
                             }
-                        } else if matches!(
-                            func_text.as_str(),
-                            "it" | "test" | "it.each" | "test.each"
-                        ) {
+                        } else if matches!(func_text, "it" | "test" | "it.each" | "test.each") {
                             if let Some(line_no) = touches_changed(f_start, f_end, line_map, 0) {
                                 let arg = first_arg_text(node, src).unwrap_or_default();
-                                let ev = lines.get(f_start).copied().unwrap_or(&func_text).trim();
-                                tests.push(JsItem {
+                                let ev = lines.get(f_start).copied().unwrap_or(func_text).trim();
+                                out.tests.push(JsItem {
                                     line: line_no,
                                     evidence: ev.to_string(),
                                     key: format!("{func_text}({arg})"),
@@ -212,7 +233,7 @@ fn extract_side_items(
                                                 )
                                                 .unwrap_or(0);
                                                 let norm = normalize_ws(full_call);
-                                                expects.push(JsExpect {
+                                                out.expects.push(JsExpect {
                                                     matcher: matcher.to_string(),
                                                     is_strong: strong,
                                                     line: line_no,
@@ -232,7 +253,8 @@ fn extract_side_items(
             _ => {}
         }
         let mut cursor = node.walk();
-        for child in node.children(&mut cursor) {
+        let children: Vec<_> = node.children(&mut cursor).collect();
+        for child in children.into_iter().rev() {
             stack.push(child);
         }
     }
@@ -270,41 +292,18 @@ pub fn analyze(file: &FileDiff, lang: Language) -> Result<FileAnalysis> {
         });
 
     let mut findings = Vec::new();
-    let mut rem_tests = Vec::new();
-    let mut add_tests = Vec::new();
-    let mut rem_skips = Vec::new();
-    let mut add_skips = Vec::new();
-    let mut rem_supps = Vec::new();
-    let mut add_supps = Vec::new();
-    let mut all_rem_expects = Vec::new();
-    let mut all_add_expects = Vec::new();
+    let mut rem = JsSideItems::default();
+    let mut add = JsSideItems::default();
 
     for hunk in &file.hunks {
         let (old_src, old_map) = build_hunk_side(&hunk.lines, LineKind::Removed, false);
         let (new_src, new_map) = build_hunk_side(&hunk.lines, LineKind::Added, false);
 
-        extract_side_items(
-            &mut parser,
-            &old_src,
-            &old_map,
-            &mut rem_tests,
-            &mut rem_skips,
-            &mut rem_supps,
-            &mut all_rem_expects,
-        );
-        extract_side_items(
-            &mut parser,
-            &new_src,
-            &new_map,
-            &mut add_tests,
-            &mut add_skips,
-            &mut add_supps,
-            &mut all_add_expects,
-        );
+        extract_side_items(&mut parser, &old_src, &old_map, &mut rem);
+        extract_side_items(&mut parser, &new_src, &new_map, &mut add);
     }
 
-    let (rem_left, add_left) =
-        cancel_unchanged(all_rem_expects, all_add_expects, |e| e.norm.clone());
+    let (rem_left, add_left) = cancel_unchanged(rem.expects, add.expects, |e| e.norm.clone());
     let mut strong_added_keys: Vec<(String, String)> = add_left
         .iter()
         .filter(|e| e.is_strong)
@@ -359,8 +358,8 @@ pub fn analyze(file: &FileDiff, lang: Language) -> Result<FileAnalysis> {
         }
     }
 
-    let (del_tests, add_tests_left) = cancel_unchanged(rem_tests, add_tests, |i| i.key.clone());
-    let (_, new_skips) = cancel_unchanged(rem_skips, add_skips, |i| i.key.clone());
+    let (del_tests, add_tests_left) = cancel_unchanged(rem.tests, add.tests, |i| i.key.clone());
+    let (_, new_skips) = cancel_unchanged(rem.skips, add.skips, |i| i.key.clone());
 
     let skipped_args: HashSet<&str> = new_skips
         .iter()
@@ -425,7 +424,8 @@ pub fn analyze(file: &FileDiff, lang: Language) -> Result<FileAnalysis> {
     }
 
     if in_test_scope {
-        let (_, new_supps) = cancel_unchanged(rem_supps, add_supps, |i| i.key.clone());
+        let (_, new_supps) =
+            cancel_unchanged(rem.suppressions, add.suppressions, |i| i.key.clone());
         for item in new_supps {
             findings.push(Finding {
                 rule_id: "js/added-suppression".to_string(),

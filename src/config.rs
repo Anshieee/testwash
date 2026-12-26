@@ -12,6 +12,10 @@ pub const DEFAULT_CONFIG_FILENAME: &str = "testwash.toml";
 
 pub const DEFAULT_CONFIG_TEMPLATE: &str = r#"# testwash configuration (all fields are optional — delete this file anytime to use defaults)
 
+# Allow inline `// testwash:allow` / `# testwash:allow` comments to suppress a finding
+# Set to false to disallow inline bypasses completely.
+allow_inline_comments = true
+
 # When should testwash exit with code 1?
 # Options: "warning" (default), "error", or "never" (report-only mode)
 fail_on = "warning"
@@ -105,6 +109,7 @@ pub struct Config {
     pub fail_on: Option<FailOn>,
     pub max_errors: Option<usize>,
     pub max_warnings: Option<usize>,
+    pub allow_inline_comments: Option<bool>,
     pub include: Vec<String>,
     pub ignore: Vec<String>,
     pub languages: LanguageConfig,
@@ -150,6 +155,11 @@ impl Config {
         Ok(())
     }
 
+    /// Whether inline `testwash:allow` comments are honored (defaults to `true`).
+    pub fn allows_inline_comments(&self) -> bool {
+        self.allow_inline_comments.unwrap_or(true)
+    }
+
     /// Check whether a file path should be scanned given `include` and `ignore` globs.
     pub fn should_scan_path(&self, path: &str) -> bool {
         let norm = normalize_path(path);
@@ -171,6 +181,7 @@ impl Config {
                 self.languages.js.unwrap_or(true)
             }
             Language::Go => self.languages.go.unwrap_or(true),
+            Language::Yaml => true,
         }
     }
 
@@ -247,7 +258,7 @@ pub fn is_valid_rule_selector(key: &str) -> bool {
         return true;
     }
     if let Some(prefix) = key.strip_suffix("/*") {
-        return matches!(prefix, "rust" | "python" | "js" | "go" | "diff");
+        return matches!(prefix, "rust" | "python" | "js" | "go" | "ci" | "diff");
     }
     RULES.iter().any(|r| r.id == key)
 }

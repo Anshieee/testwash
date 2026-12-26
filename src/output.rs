@@ -10,6 +10,7 @@ pub enum OutputFormat {
     Json,
     Sarif,
     Html,
+    Markdown,
 }
 
 pub fn render(report: &Report, format: OutputFormat) -> Result<String> {
@@ -18,7 +19,42 @@ pub fn render(report: &Report, format: OutputFormat) -> Result<String> {
         OutputFormat::Json => Ok(serde_json::to_string_pretty(report)?),
         OutputFormat::Sarif => Ok(serde_json::to_string_pretty(&render_sarif(report))?),
         OutputFormat::Html => Ok(render_html(report)),
+        OutputFormat::Markdown => Ok(render_markdown(report)),
     }
+}
+
+fn escape_md_cell(s: &str) -> String {
+    s.replace('|', "\\|")
+        .replace(['\r', '\n'], " ")
+        .replace('`', "\\`")
+}
+
+/// Render a compact, GitHub-PR-comment-ready Markdown summary table.
+fn render_markdown(report: &Report) -> String {
+    if report.findings.is_empty() {
+        return format!(
+            "### testwash: clean\n\n0 findings across {} file(s).\n",
+            report.summary.files_scanned
+        );
+    }
+
+    let mut out = format!(
+        "### testwash: {} finding(s) ({} error(s), {} warning(s))\n\n",
+        report.summary.total, report.summary.errors, report.summary.warnings
+    );
+    out.push_str("| Level | Rule | Location | Message |\n");
+    out.push_str("| --- | --- | --- | --- |\n");
+    for f in &report.findings {
+        let level = f.severity.as_str().to_ascii_uppercase();
+        out.push_str(&format!(
+            "| {level} | `{}` | `{}:{}` | {} |\n",
+            escape_md_cell(&f.rule_id),
+            escape_md_cell(&f.file),
+            f.line,
+            escape_md_cell(&f.message),
+        ));
+    }
+    out
 }
 
 fn render_text(report: &Report) -> String {

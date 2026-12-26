@@ -19,6 +19,7 @@ enum FormatArg {
     Json,
     Sarif,
     Html,
+    Markdown,
 }
 
 impl From<FormatArg> for OutputFormat {
@@ -28,6 +29,7 @@ impl From<FormatArg> for OutputFormat {
             FormatArg::Json => Self::Json,
             FormatArg::Sarif => Self::Sarif,
             FormatArg::Html => Self::Html,
+            FormatArg::Markdown => Self::Markdown,
         }
     }
 }
@@ -199,6 +201,22 @@ fn read_lossy_utf8<R: BufRead>(mut reader: R, max_bytes: usize) -> Result<String
     Ok(out)
 }
 
+fn find_git_root() -> Option<String> {
+    let out = Command::new("git")
+        .args(["rev-parse", "--show-toplevel"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let root = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if root.is_empty() {
+        None
+    } else {
+        Some(root)
+    }
+}
+
 fn read_diff_input(cli: &Cli) -> Result<String> {
     if cli.base.is_some() || cli.head.is_some() {
         if cli.diff_file.is_some() {
@@ -210,7 +228,11 @@ fn read_diff_input(cli: &Cli) -> Result<String> {
             .context("--base is required when using --head")?;
         let head = cli.head.as_deref().unwrap_or("HEAD");
         let range = format!("{base}...{head}");
-        let mut child = Command::new("git")
+        let mut cmd = Command::new("git");
+        if let Some(root) = find_git_root() {
+            cmd.arg("-C").arg(root);
+        }
+        let mut child = cmd
             .args([
                 "diff",
                 "--unified=3",

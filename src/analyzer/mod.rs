@@ -1,3 +1,4 @@
+mod ci;
 mod go;
 mod js;
 mod python;
@@ -70,11 +71,17 @@ pub fn analyze_files(files: &[FileDiff]) -> Result<Vec<Finding>> {
             continue;
         };
 
+        if lang == Language::Yaml {
+            findings.extend(ci::analyze(file));
+            continue;
+        }
+
         let bucket = match lang {
             Language::Rust => "rust",
             Language::Python => "python",
             Language::Go => "go",
             Language::JavaScript | Language::TypeScript | Language::Tsx => "js",
+            Language::Yaml => unreachable!(),
         };
 
         let res = match lang {
@@ -82,6 +89,7 @@ pub fn analyze_files(files: &[FileDiff]) -> Result<Vec<Finding>> {
             Language::Python => python::analyze(file)?,
             Language::Go => go::analyze(file)?,
             Language::JavaScript | Language::TypeScript | Language::Tsx => js::analyze(file, lang)?,
+            Language::Yaml => unreachable!(),
         };
 
         findings.extend(res.findings);

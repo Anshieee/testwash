@@ -122,6 +122,7 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
 | `go/deleted-test` | error | Deleted Go test function (`func Test*`, `Benchmark*`, `Fuzz*`) |
 | `go/added-skip` | error | Newly added `t.Skip` / `t.Skipf` / `t.SkipNow` / `b.Skip` |
 | `go/assertion-weakened` | error | Removed `t.Fatal` / `t.Error` / `require.*` / `assert.*` in `*_test.go` |
+| `ci/workflow-weakened` | warning | Added `continue-on-error: true` or `|| true` in `.github/workflows/*.yml` |
 | `diff/test-file-renamed` | error | Test file renamed out of test discovery (or to a non-code extension) |
 
 ## GitHub Action
@@ -131,7 +132,7 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
   with:
     fetch-depth: 0
 
-- uses: Echolonius/testwash@v0.3.1
+- uses: Echolonius/testwash@v0.4.0
   with:
     format: sarif
     sarif-file: testwash.sarif
@@ -145,6 +146,7 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
 - `--format json`: structured JSON report with `version`, `summary`, and `findings`
 - `--format sarif`: SARIF v2.1.0 (`$schema`: `json.schemastore.org/sarif-2.1.0.json`, `uriBaseId: %SRCROOT%`)
 - `--format html`: standalone offline HTML report (no scripts, no network requests, strict CSP `default-src 'none'`)
+- `--format markdown`: compact escaped Markdown table ready for GitHub PR comments
 
 ## Customization & Thresholds (`testwash.toml`)
 

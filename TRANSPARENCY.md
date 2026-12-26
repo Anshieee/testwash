@@ -56,16 +56,16 @@ cargo run -- --print-default-config
 - **Public library entry point & deterministic sorting:** [`src/lib.rs`](src/lib.rs)
 - **Unified diff parser (spaces in paths, generated/lockfile skips):** [`src/diff.rs`](src/diff.rs)
 - **Config, wildcards, globs, thresholds:** [`src/config.rs`](src/config.rs)
-- **Rule catalog (21 rules across 4 languages + rename detection):** [`src/rules.rs`](src/rules.rs)
-- **Language analyzers:** [`rust.rs`](src/analyzer/rust.rs), [`python.rs`](src/analyzer/python.rs), [`js.rs`](src/analyzer/js.rs), [`go.rs`](src/analyzer/go.rs)
-- **Output renderers (`text`, `json`, `sarif`, `html`):** [`src/output.rs`](src/output.rs)
+- **Rule catalog (22 rules across 4 languages + CI YAML + rename detection):** [`src/rules.rs`](src/rules.rs)
+- **Language analyzers:** [`rust.rs`](src/analyzer/rust.rs), [`python.rs`](src/analyzer/python.rs), [`js.rs`](src/analyzer/js.rs), [`go.rs`](src/analyzer/go.rs), [`ci.rs`](src/analyzer/ci.rs)
+- **Output renderers (`text`, `json`, `sarif`, `html`, `markdown`):** [`src/output.rs`](src/output.rs)
 - **Built-in offline demo diff:** [`src/demo.rs`](src/demo.rs)
 
 ---
 
 ## Only External Process Call
 
-The **only** external command `testwash` ever invokes is `git diff` — and only when you explicitly pass `--base` (or `--head`). It passes `--no-ext-diff --no-textconv --no-color` so repository git config cannot hijack it to run arbitrary external commands.
+The **only** external command `testwash` ever invokes is `git` (`git rev-parse --show-toplevel` and `git diff`) — and only when you explicitly pass `--base` (or `--head`). It passes `--no-ext-diff --no-textconv --no-color` so repository git config cannot hijack it to run arbitrary external commands.
 
 When reading from stdin, a patch file, or `--demo`, `testwash` invokes **zero** external commands.
 
@@ -74,7 +74,7 @@ When reading from stdin, a patch file, or `--demo`, `testwash` invokes **zero** 
 ## Known Limitations (Honest Scope)
 
 - `testwash` is a **static diff guardrail**, not a test runner or security scanner. It does not execute your tests or prove runtime correctness.
-- JS/TS variable-alias tracking (e.g., `const s = it.skip; s(...)`) is not resolved across statements.
+- Cross-file JS/TS variable-alias tracking is not resolved across imports (single-file aliases like `const s = it.skip; s(...)` are caught in v0.4.0).
 - Non-trivial assertion rewrites (e.g., `assert x == 1` → `assert x > 0`) are reported as removed assertions rather than paired weakenings.
 - Legitimate changes (such as cross-platform `skipif` with a clear reason, or removing a test for a deleted feature) may still raise a warning for human review.
 

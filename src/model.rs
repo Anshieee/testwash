@@ -9,6 +9,7 @@ pub enum Language {
     TypeScript,
     Tsx,
     Go,
+    Yaml,
 }
 
 impl Language {
@@ -18,6 +19,8 @@ impl Language {
             Some(Self::Rust)
         } else if lower.ends_with(".go") {
             Some(Self::Go)
+        } else if lower.ends_with(".yml") || lower.ends_with(".yaml") {
+            Some(Self::Yaml)
         } else if lower.ends_with(".py") || lower.ends_with(".pyi") {
             Some(Self::Python)
         } else if lower.ends_with(".tsx") {
@@ -43,6 +46,7 @@ impl Language {
             Self::TypeScript => "typescript",
             Self::Tsx => "tsx",
             Self::Go => "go",
+            Self::Yaml => "yaml",
         }
     }
 }

@@ -129,6 +129,12 @@ pub const RULES: &[RuleMeta] = &[
         default_severity: Severity::Error,
     },
     RuleMeta {
+        id: "ci/workflow-weakened",
+        name: "CiWorkflowWeakened",
+        short_description: "GitHub Actions workflow added continue-on-error: true or || true",
+        default_severity: Severity::Warning,
+    },
+    RuleMeta {
         id: "diff/test-file-renamed",
         name: "TestFileRenamed",
         short_description: "Test file was renamed to a non-test path, dropping it from test discovery",

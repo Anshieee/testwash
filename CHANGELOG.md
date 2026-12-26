@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-26
+
+### Added
+
+- **CI workflow weakening rule** (`ci/workflow-weakened`, warning): catches newly added `continue-on-error: true` and `|| true` in `.github/workflows/*.yml` / `*.yaml` (ignoring comments).
+- **JS/TS variable-alias tracking (`FN-12`):** catches `const skipIt = it.skip; skipIt(...)` and equivalent `.only` aliases inside a file.
+- **Inline escape hatch (`testwash:allow`):** honor `// testwash:allow`, `# testwash:allow`, or `/* testwash:allow` on the flagged line or the line immediately above (disable globally via `allow_inline_comments = false` in `testwash.toml`).
+- **PR-ready Markdown output (`--format markdown`):** compact escaped table suitable for GitHub pull request comments.
+- **Git root auto-discovery:** `--base`/`--head` automatically resolves `git rev-parse --show-toplevel` when invoked from a subdirectory.
+
 ## [0.3.1] - 2026-12-26
 
 ### Fixed
