@@ -203,6 +203,18 @@ struct Cli {
     /// Run as a zero-dependency stdio MCP server (JSON-RPC 2.0)
     #[arg(long)]
     mcp: bool,
+
+    /// Opt-in isolated verification tier: run --runner on base and head worktrees
+    #[arg(long)]
+    verify: bool,
+
+    /// Explicit consent required for --verify to execute repository code
+    #[arg(long)]
+    allow_exec: bool,
+
+    /// Test command to execute in base and head worktrees when using --verify
+    #[arg(long, value_name = "CMD")]
+    runner: Option<String>,
 }
 
 fn load_and_merge_config(cli: &Cli) -> Result<Config> {
@@ -497,6 +509,20 @@ fn run() -> Result<u8> {
     if cli.mcp {
         testwash::mcp::run_stdio()?;
         return Ok(0);
+    }
+
+    if cli.verify {
+        let base = cli.base.as_deref().unwrap_or("HEAD~1");
+        let head = cli.head.as_deref().unwrap_or("HEAD");
+        let runner = cli.runner.as_deref().unwrap_or("");
+        let receipt = testwash::verify::run_verify(base, head, runner, cli.allow_exec)?;
+        let json = receipt.to_json_pretty()?;
+        if let Some(output_path) = cli.output.as_deref() {
+            write_atomic(output_path, &json)?;
+        } else {
+            print!("{json}");
+        }
+        return Ok(if receipt.regression_proven { 0 } else { 1 });
     }
 
     if cli.print_default_config {

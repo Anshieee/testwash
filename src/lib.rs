@@ -9,6 +9,7 @@ pub mod output;
 pub mod policy_diff;
 pub mod receipt;
 pub mod rules;
+pub mod verify;
 
 use std::collections::BTreeSet;
 
