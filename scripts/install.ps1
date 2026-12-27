@@ -2,6 +2,7 @@
 # Verifies SHA256SUMS.txt before extracting the binary.
 # Uninstall: Remove-Item "$env:LOCALAPPDATA\testwash\testwash.exe"
 $ErrorActionPreference = "Stop"
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $Repo = "Echolonius/testwash"
 $Version = if ($env:TESTWASH_VERSION) { $env:TESTWASH_VERSION } else { "latest" }
@@ -29,13 +30,16 @@ try {
     $Line = Get-Content $SumsPath | Where-Object { $_ -match [regex]::Escape($Asset) + '$' } | Select-Object -First 1
     if (-not $Line) { throw "Could not find checksum for $Asset in SHA256SUMS.txt" }
     $Expected = ($Line -split '\s+')[0].ToLowerInvariant()
+    if ($Expected -notmatch '^[0-9a-f]{64}$') {
+        throw "Invalid SHA256 checksum format for $Asset in SHA256SUMS.txt"
+    }
     $Actual = (Get-FileHash -Path $ZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($Expected -ne $Actual) {
         throw "Checksum mismatch! Expected $Expected, got $Actual"
     }
 
     New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
-    Expand-Archive -Path $ZipPath -DestinationPath $Tmp -Force
+    Expand-Archive -LiteralPath $ZipPath -DestinationPath $Tmp -Force
     Copy-Item (Join-Path $Tmp "testwash.exe") (Join-Path $InstallDir "testwash.exe") -Force
 
     Write-Host "Installed testwash to $InstallDir\testwash.exe"

@@ -22,7 +22,7 @@ body:
     id: version
     attributes:
       label: testwash version & command
-      placeholder: "testwash 0.13.0 — testwash --profile standard --format json"
+      placeholder: "testwash 0.16.1 — testwash --profile standard --format json"
     validations:
       required: true
   - type: dropdown

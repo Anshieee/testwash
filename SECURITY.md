@@ -8,9 +8,8 @@ Security and bypass fixes are published on the latest minor release line:
 
 | Version | Supported |
 | ------- | --------- |
-| `0.13.x` | Yes |
-| `0.12.x` | Yes |
-| `< 0.12` | Upgrade to latest |
+| `0.16.x` | Yes |
+| `< 0.16` | Upgrade to latest |
 
 ## Reporting a Vulnerability
 
@@ -27,7 +26,7 @@ Please do **not** open a public issue for unpatched security vulnerabilities or 
 Every release archive (`testwash-*.tar.gz`, `testwash-*.zip`) and `SHA256SUMS.txt` is built in GitHub Actions and signed with GitHub Build Provenance Attestations (Sigstore):
 
 ```bash
-gh attestation verify testwash-linux-x86_64.tar.gz --owner Echolonius
+gh attestation verify testwash-linux-x86_64.tar.gz --repo Echolonius/testwash
 ```
 
 You can also inspect [`TRANSPARENCY.md`](TRANSPARENCY.md) for a complete source-level audit map of every guarantee (dependencies, external process calls, input limits, and HTML CSP).

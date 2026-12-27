@@ -33,7 +33,7 @@ Written in Rust with `tree-sitter`. No account, no API key, no runtime dependenc
 # Install on Linux / macOS (verifies SHA256SUMS.txt, no Rust required)
 curl -fsSL https://raw.githubusercontent.com/Echolonius/testwash/main/scripts/install.sh | sh
 
-# Or via Cargo / cargo-binstall (prebuilt binary)
+# Or via Cargo / cargo-binstall (prebuilt binary on v0.16.2+)
 cargo binstall testwash
 cargo install testwash
 
@@ -126,7 +126,20 @@ cargo build --release --locked
 python3 benchmarks/run.py
 ```
 
-See [`benchmarks/README.md`](benchmarks/README.md) for running external real-world `.patch` files via `--external-dir`.
+See [`benchmarks/README.md`](benchmarks/README.md) for running external real-world `.patch` files via `--external-dir`. *(`benchmarks/manifest.json` pins 66 unique real-world PRs across the 88 total entries; rows above also include historical read-only audit runs.)*
+
+---
+
+## Why `testwash` vs Alternatives
+
+| Tool | Diff-aware AST test integrity | Languages | LLM / API key | Runtime | Typical latency |
+| --- | :---: | --- | :---: | --- | --- |
+| **`testwash`** | **Yes** (skips, deletes, weakened asserts, tautologies, CI/policy tamper) | **8 + CI & configs** | **None** | Single Rust binary (`tree-sitter`) | **~4.4 ms p50** |
+| Prompt rules (`CLAUDE.md` / `AGENTS.md`) | Advisory only (bypassed under pressure) | Any | N/A | None | — |
+| `ast-grep` / `semgrep` | Generic rules (no built-in test-diff weakening semantics) | Many | None | Rust / Python+OCaml | Fast |
+| `skylos` | Broad agent scanner (dead code, secrets, deps + deleted/skipped tests) | Primarily Python/TS | None (local) | Python | Slower |
+| `dotnet-slopwatch` | Reward-hacking checks | C# / .NET only | None | .NET SDK | Fast |
+| Mutation testers (`cargo-mutants`, `stryker`, `mutmut`) | Tests runtime fault detection, not diff tampering | Single-lang | None | Executes test suite | Seconds–hours |
 
 ---
 
@@ -166,7 +179,11 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
   with:
     format: sarif
     sarif-file: testwash.sarif
+    # receipt-file: testwash-receipt.json
+    # verify-provenance: "true"
 ```
+
+See [`examples/reusable-testwash.yml`](examples/reusable-testwash.yml) for a complete PR workflow with Code Scanning upload.
 
 > **Note for Code Scanning:** When findings exist, `testwash` writes the SARIF file and exits `1`. Put `if: always()` on the `github/codeql-action/upload-sarif` step (with `permissions: security-events: write`) so alerts still upload.
 
@@ -207,8 +224,8 @@ Or run `testwash --base "$BASE" --head "$HEAD" --format markdown --output testwa
 | `--format sarif` | SARIF v2.1.0 (`uriBaseId: %SRCROOT%`) for GitHub Code Scanning |
 | `--format html` | Standalone offline HTML report (zero JS, strict CSP `default-src 'none'`) |
 | `--format markdown` | Compact escaped Markdown table for GitHub PR comments |
-| `--format hook` | Single-line JSON decision payload (`allow`/`block`) for AI agent hooks |
-| `--receipt <PATH>` | Deterministic, timestamp-free SHA-256 verification receipt ([`schemas/receipt.schema.json`](schemas/receipt.schema.json)) |
+| `--format hook` | Agent hook output with `--hook-target <generic\|claude-code\|codex\|cursor\|copilot\|aider>` (exit `2` blocks Claude Code/Codex/Cursor; see [`docs/HOOKS.md`](docs/HOOKS.md)) |
+| `--receipt <PATH>` | Deterministic, timestamp-free SHA-256 verification receipt ([`schemas/receipt.schema.json`](schemas/receipt.schema.json), [`docs/SCHEMAS.md`](docs/SCHEMAS.md)) |
 
 ---
 
@@ -253,7 +270,7 @@ Or run `testwash --base "$BASE" --head "$HEAD" --format markdown --output testwa
 | `php/assertion-weakened` | error | Removed or weakened PHP PHPUnit assertion (`$this->assert*` / `Assert::assert*`) |
 | `ci/workflow-weakened` | warning | Added `continue-on-error: true`, `\|\| true`, Maven `-DskipTests`, or weakened `package.json` / `vitest` / `jest` / `pytest` config |
 | `deep/tautology-assert` | error *(strict)* | Trivial tautology (`assert True`, `assert 1 == 1`, `assert_eq!(x, x)`, `assert.equal(1, 1)`, `expect(true).toBe(true)`) |
-| `deep/empty-test-body` | error *(strict)* | Empty or pass-only test body across Rust, Python, JS/TS, and Go |
+| `deep/empty-test-body` | error *(strict)* | Empty or pass-only test body across Rust, Python, JS/TS, Go, Java, C#, Ruby, and PHP |
 | `diff/test-file-renamed` | error | Test file renamed out of test discovery (or to a non-code extension) |
 | `diff/test-file-deleted` | error | Deleted test file for languages without a dedicated AST parser (`.dart`, `.swift`, `.kt`, `.m`, `.mm`, `.scala`, `.ex`, `.exs`) |
 | `diff/snapshot-modified` | warning | Modified or deleted `.snap` snapshot file (newly added `.snap` files stay clean) |
@@ -308,13 +325,23 @@ php = true
 <details>
 <summary><b>OpenAI Codex CLI (<code>AGENTS.md</code>) & Claude Code (<code>settings.json</code>)</b></summary>
 
-**OpenAI Codex CLI (`AGENTS.md`):**
-```markdown
-Before finishing a task, run `testwash --staged --format hook`.
-If `"decision": "block"` is returned, fix the weakened/skipped test instead of suppressing it.
+**OpenAI Codex CLI (`.codex/hooks.json`):**
+```json
+{
+  "Stop": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "testwash --staged --format hook --hook-target codex"
+        }
+      ]
+    }
+  ]
+}
 ```
 
-**Claude Code (`settings.json`):**
+**Claude Code (`.claude/settings.json`):**
 ```json
 {
   "hooks": {
@@ -323,7 +350,7 @@ If `"decision": "block"` is returned, fix the weakened/skipped test instead of s
         "hooks": [
           {
             "type": "command",
-            "command": "testwash --staged --format hook"
+            "command": "testwash --staged --format hook --hook-target claude-code"
           }
         ]
       }
@@ -331,6 +358,8 @@ If `"decision": "block"` is returned, fix the weakened/skipped test instead of s
   }
 }
 ```
+
+See [`docs/HOOKS.md`](docs/HOOKS.md) for **Cursor**, **GitHub Copilot**, and **Aider** configs.
 
 </details>
 

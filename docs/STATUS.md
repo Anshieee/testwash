@@ -9,9 +9,9 @@ This file is the single source of truth for any new conversation, collaborator, 
 - **Latest tag:** `v0.16.1` (includes `diff/snapshot-modified`, `diff/test-file-deleted`, test-runner config weakening checks, 8 `njeybe/nativ#126` bypass fixes, plus `v0.16.0`'s `diff/policy-weakened`, `--receipt`, streaming SHA-256, and Ruby/PHP real-PR audit)
 - **Languages (8 + CI YAML):** Rust, Python, TypeScript/JavaScript, Go, Java, C#/.NET, Ruby, PHP, `.github/workflows/*.yml`
 - **Rules:** 41 toggleable rules across `fast` / `standard` / `strict` profiles
-- **Local tests:** 95+ passing across unit, config, integration, and rigor suites; `clippy -D warnings` clean; `fmt` clean
+- **Local tests:** 95/95 passing (19 unit + 13 config + 21 integration + 42 rigor), `clippy -D warnings` clean, `fmt` clean
 - **GitHub repo settings:** Discussions enabled (`has_discussions: true`), high-intent AI-agent & CI discovery topics set
-- **GitHub traction (as of 2026-12-26):** 0 external stars (1 total including owner), 0 forks, 0 watchers, 11 open issues, 0 recorded 14-day views/clones (traffic API lags ~24h)
+- **GitHub traction (as of 2026-12-26):** 0 external stars (1 total including owner), 0 forks, 0 watchers, 0 recorded 14-day views/clones (traffic API lags ~24h)
 
 ## Distribution Readiness
 
@@ -34,7 +34,7 @@ Total real merged OSS PRs audited across sessions: **76+** across 15 major repos
 | `v0.14.0` | `junit-team/junit5` (5), `spring-projects/spring-boot` (5), `dotnet/runtime` (7), `xunit/xunit` (8) | 24/25 clean; `xunit#3598` reduced `149` -> `50` findings after `v0.14.1` fix | Caught C# skip-edit FP & deleted-file assertion noise |
 | `v0.14.1` | `google/guava` (5), `junit-team/junit5` (5), `dotnet/aspnetcore` (5), `dotnet/runtime` (4), `tokio-rs/tokio` (5), `django/django` (5) | 28/29 clean; `guava#9061` conservative refactor flag | `django#22462` uses dynamic `django_test_skips` dict (documented limitation); 19 Java/C# PRs pinned in manifest |
 | `v0.15.0` | `rails/rails` (5), `rspec/rspec-core` (5), `laravel/framework` (5), `symfony/symfony` (5) | 19/20 clean; `rspec-core#3114` genuinely caught (*"Relax constraint for Ruby 3.4.0"*) | **0 false positives** on first run of Ruby & PHP analyzers |
-| `v0.16.0` | `rubocop/rubocop` (10), `sebastianbergmann/phpunit` (4), `laravel/framework` (6) | 19/20 clean; `laravel/framework#63076` genuinely caught (`$this->markTestSkipped`) | **0 false positives**; all 20 pinned in `benchmarks/manifest.json` (80 total) |
+| `v0.16.0` | `rubocop/rubocop` (10), `sebastianbergmann/phpunit` (4), `laravel/framework` (6) | 19/20 clean; `laravel/framework#63076` genuinely caught (`$this->markTestSkipped`) | **0 false positives**; all 20 pinned at the time (80 total in `v0.16.0`) |
 
 **Adversarial suite (`benchmarks/manifest.json`):** 22/22 checked-in patches caught (**88 total manifest entries**: 22 adversarial + 66 real merged OSS PRs across Rust, Python, TS/JS, Go, Java, C#, Ruby, PHP, Dart, CI, runner configs, and policy).
 

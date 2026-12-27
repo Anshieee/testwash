@@ -1,0 +1,30 @@
+name: testwash PR Gate (Reusable Example)
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  testwash:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: Echolonius/testwash@v0.16.1
+        with:
+          fail-on: error
+          sarif-file: testwash.sarif
+          receipt-file: testwash-receipt.json
+          verify-provenance: "true"
+
+      - name: Upload SARIF to Code Scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: testwash.sarif

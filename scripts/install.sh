@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Minimal, zero-telemetry installer for testwash (Linux x86_64 & macOS arm64).
+# Minimal, zero-telemetry installer for testwash (Linux x86_64/arm64 & macOS arm64).
 # Verifies SHA256SUMS.txt before placing the binary.
 # Uninstall: rm -f "${INSTALL_DIR:-$HOME/.local/bin}/testwash"
 set -eu
@@ -11,8 +11,9 @@ INSTALL_DIR="${INSTALL_DIR:-$HOME/.local/bin}"
 OS="$(uname -s)"
 ARCH="$(uname -m)"
 case "$OS-$ARCH" in
-  Linux-x86_64)  ASSET="testwash-linux-x86_64.tar.gz" ;;
-  Darwin-arm64)  ASSET="testwash-macos-arm64.tar.gz" ;;
+  Linux-x86_64)                ASSET="testwash-linux-x86_64.tar.gz" ;;
+  Linux-aarch64|Linux-arm64)   ASSET="testwash-linux-aarch64.tar.gz" ;;
+  Darwin-arm64)                ASSET="testwash-macos-arm64.tar.gz" ;;
   *)
     echo "testwash installer: unsupported platform $OS/$ARCH (install via 'cargo install testwash' instead)." >&2
     exit 1
@@ -29,11 +30,11 @@ TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TMPDIR"' EXIT INT TERM
 
 echo "Downloading $ASSET..."
-curl -fsSL "$BASE_URL/$ASSET" -o "$TMPDIR/$ASSET"
-curl -fsSL "$BASE_URL/SHA256SUMS.txt" -o "$TMPDIR/SHA256SUMS.txt"
+curl --proto '=https' --tlsv1.2 -fsSL "$BASE_URL/$ASSET" -o "$TMPDIR/$ASSET"
+curl --proto '=https' --tlsv1.2 -fsSL "$BASE_URL/SHA256SUMS.txt" -o "$TMPDIR/SHA256SUMS.txt"
 
 echo "Verifying SHA256 checksum..."
-EXPECTED="$(grep "  $ASSET\$" "$TMPDIR/SHA256SUMS.txt" | awk '{print $1}')"
+EXPECTED="$(awk -v f="$ASSET" '$2 == f {print $1}' "$TMPDIR/SHA256SUMS.txt")"
 if [ -z "$EXPECTED" ]; then
   echo "testwash installer: could not find checksum for $ASSET in SHA256SUMS.txt" >&2
   exit 1

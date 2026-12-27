@@ -5,11 +5,11 @@ on:
     tags:
       - "v*"
 
-permissions:
-  contents: write
+permissions: read-all
 
 jobs:
   build:
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -34,6 +34,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -80,6 +82,7 @@ jobs:
   publish:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
       id-token: write
@@ -118,8 +121,11 @@ jobs:
   publish-crate:
     needs: publish
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -140,12 +146,14 @@ jobs:
   update-preview:
     needs: publish
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
+          persist-credentials: false
 
       - uses: actions/download-artifact@v4
         with:
@@ -153,6 +161,8 @@ jobs:
           path: preview-art
 
       - name: Regenerate report preview SVG and sync README versions
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
           tar -xzf preview-art/testwash-linux-x86_64.tar.gz -C preview-art
           chmod +x preview-art/testwash
@@ -161,6 +171,6 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add docs/report-preview.svg README.md
-            git commit -m "chore: update report preview SVG and README pins for ${{ github.ref_name }} [skip ci]"
+            git commit -m "chore: update report preview SVG and README pins for $TAG [skip ci]"
             git push origin main
           fi

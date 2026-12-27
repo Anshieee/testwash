@@ -9,7 +9,9 @@ You need a stable Rust toolchain (with a C compiler for `tree-sitter` grammars).
 ```bash
 cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
-cargo test --all-targets
+cargo test --locked --all-targets
+python3 scripts/gen_report_preview.py --check
+python3 benchmarks/run.py --bin target/debug/testwash
 ```
 
 On Windows with the GNU toolchain:
@@ -17,8 +19,10 @@ On Windows with the GNU toolchain:
 ```powershell
 cargo +stable-x86_64-pc-windows-gnu fmt --all -- --check
 cargo +stable-x86_64-pc-windows-gnu clippy --all-targets -- -D warnings
-cargo +stable-x86_64-pc-windows-gnu test --all-targets
+cargo +stable-x86_64-pc-windows-gnu test --locked --all-targets
 ```
+
+See [`docs/OPERATIONS.md`](docs/OPERATIONS.md) for release checklists and triage guidelines. If you fix a bypass, add an adversarial patch in `benchmarks/adversarial/` and pin its SHA-256 in `benchmarks/manifest.json`.
 
 ## Design Principles
 

@@ -1,0 +1,6 @@
+# Protect CI workflows, schemas, benchmarks, and policy checks
+/.github/workflows/ @Echolonius
+/testwash.toml      @Echolonius
+/schemas/           @Echolonius
+/benchmarks/        @Echolonius
+/src/policy_diff.rs @Echolonius

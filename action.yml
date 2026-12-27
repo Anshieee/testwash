@@ -121,6 +121,10 @@ runs:
         mkdir -p "$DEST"
 
         if [ -n "$ASSET" ]; then
+          if ! [[ "$VERSION" =~ ^latest$|^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]; then
+            echo "::error::Invalid version input '$VERSION'."
+            exit 1
+          fi
           if [ "$VERSION" = "latest" ]; then
             BASE_URL="https://github.com/$REPO/releases/latest/download"
           else
@@ -129,13 +133,13 @@ runs:
           URL="${BASE_URL}/${ASSET}.${EXT}"
           SUMS_URL="${BASE_URL}/SHA256SUMS.txt"
 
-          if curl -fsSL "$URL" -o "$DEST/archive.${EXT}"; then
-            if ! curl -fsSL "$SUMS_URL" -o "$DEST/SHA256SUMS.txt"; then
+          if curl --proto '=https' --tlsv1.2 -fsSL "$URL" -o "$DEST/archive.${EXT}"; then
+            if ! curl --proto '=https' --tlsv1.2 -fsSL "$SUMS_URL" -o "$DEST/SHA256SUMS.txt"; then
               echo "::error::Downloaded ${ASSET}.${EXT} but failed to fetch SHA256SUMS.txt; refusing unverified binary."
               rm -f "$DEST/archive.${EXT}"
               exit 1
             fi
-            EXPECTED="$(grep "  ${ASSET}\.${EXT}\$" "$DEST/SHA256SUMS.txt" | awk '{print $1}')"
+            EXPECTED="$(awk -v f="${ASSET}.${EXT}" '$2 == f {print $1}' "$DEST/SHA256SUMS.txt")"
             if [ -z "$EXPECTED" ]; then
               echo "::error::Checksum entry for ${ASSET}.${EXT} not found in SHA256SUMS.txt; refusing unverified binary."
               rm -f "$DEST/archive.${EXT}" "$DEST/SHA256SUMS.txt"
@@ -168,11 +172,11 @@ runs:
 
             if [ "$EXT" = "tar.gz" ]; then
               tar -xzf "$DEST/archive.${EXT}" -C "$DEST" testwash
+              chmod +x "$DEST/$BIN_NAME"
             else
               unzip -qo "$DEST/archive.${EXT}" testwash.exe -d "$DEST"
             fi
             rm -f "$DEST/archive.${EXT}"
-            chmod +x "$DEST/$BIN_NAME" || true
             echo "TESTWASH_BIN=$DEST/$BIN_NAME" >> "$GITHUB_ENV"
             exit 0
           fi
