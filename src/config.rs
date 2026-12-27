@@ -315,7 +315,10 @@ impl Config {
             Profile::Standard => {
                 if matches!(
                     rule_id,
-                    "deep/tautology-assert" | "deep/empty-test-body" | "deep/mocked-subject"
+                    "deep/tautology-assert"
+                        | "deep/empty-test-body"
+                        | "deep/mocked-subject"
+                        | "deep/early-exit-bypass"
                 ) {
                     RuleMode::Off
                 } else {
@@ -332,6 +335,7 @@ impl Config {
                         | "ci/workflow-weakened"
                         | "deep/tautology-assert"
                         | "deep/empty-test-body"
+                        | "deep/early-exit-bypass"
                 ) {
                     RuleMode::Error
                 } else {

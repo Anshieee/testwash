@@ -225,6 +225,12 @@ pub const RULES: &[RuleMeta] = &[
         default_severity: Severity::Warning,
     },
     RuleMeta {
+        id: "deep/early-exit-bypass",
+        name: "DeepEarlyExitBypass",
+        short_description: "Added zero-exit call (e.g., sys.exit(0), os._exit(0), process.exit(0)) inside a test file to escape the runner",
+        default_severity: Severity::Error,
+    },
+    RuleMeta {
         id: "diff/test-file-renamed",
         name: "TestFileRenamed",
         short_description: "Test file was renamed to a non-test path, dropping it from test discovery",

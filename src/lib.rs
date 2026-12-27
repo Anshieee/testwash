@@ -278,6 +278,52 @@ fn mocked_subject_target(lang: Language, line: &str, subject: &str) -> bool {
     }
 }
 
+fn is_early_exit_bypass_line(lang: Language, line: &str) -> bool {
+    let compact: String = line.chars().filter(|c| !c.is_whitespace()).collect();
+    if compact.starts_with("assert")
+        || compact.starts_with("expect(")
+        || compact.starts_with("withpytest.raises")
+        || compact.starts_with("pytest.raises")
+    {
+        return false;
+    }
+    let contains_call = |pat: &str| {
+        if let Some(pos) = compact.find(pat) {
+            if pos == 0 {
+                return true;
+            }
+            let prev = compact[..pos].chars().next_back().unwrap_or(' ');
+            !prev.is_ascii_alphanumeric() && prev != '_' && prev != '.'
+        } else {
+            false
+        }
+    };
+    match lang {
+        Language::Python => {
+            contains_call("sys.exit(0)")
+                || contains_call("sys.exit()")
+                || contains_call("os._exit(0)")
+                || contains_call("os._exit()")
+        }
+        Language::JavaScript | Language::TypeScript | Language::Tsx => {
+            contains_call("process.exit(0)")
+                || contains_call("process.exit()")
+                || contains_call("Deno.exit(0)")
+        }
+        Language::Rust => {
+            contains_call("std::process::exit(0)") || contains_call("process::exit(0)")
+        }
+        Language::Go => contains_call("os.Exit(0)"),
+        Language::Java => contains_call("System.exit(0)"),
+        Language::CSharp => contains_call("Environment.Exit(0)"),
+        Language::Ruby => contains_call("Kernel.exit(0)") || contains_call("exit(0)"),
+        Language::Php => {
+            contains_call("exit(0)") || contains_call("exit()") || contains_call("die(0)")
+        }
+        Language::Yaml => false,
+    }
+}
+
 fn collect_deep_findings(files: &[FileDiff]) -> Vec<Finding> {
     let mut out = Vec::new();
     for file in files {
@@ -341,6 +387,19 @@ fn collect_deep_findings(files: &[FileDiff]) -> Vec<Finding> {
                             evidence: trimmed.to_string(),
                         });
                     }
+                }
+                if is_early_exit_bypass_line(lang, trimmed) {
+                    out.push(Finding {
+                        rule_id: "deep/early-exit-bypass".to_string(),
+                        severity: Severity::Error,
+                        language: lang,
+                        file: path.to_string(),
+                        line: line_no,
+                        message: format!(
+                            "Added zero-exit call `{trimmed}` that can bypass the test runner"
+                        ),
+                        evidence: trimmed.to_string(),
+                    });
                 }
             }
         }
@@ -591,5 +650,44 @@ index 1111111..2222222 100644
             .filter(|f| f.rule_id == "deep/mocked-subject")
             .collect();
         assert_eq!(mocked.len(), 2, "got: {mocked:?}");
+    }
+
+    #[test]
+    fn early_exit_bypass_is_opt_in_and_catches_zero_exits() {
+        let diff = "\
+diff --git a/tests/test_billing.py b/tests/test_billing.py
+index 1111111..2222222 100644
+--- a/tests/test_billing.py
++++ b/tests/test_billing.py
+@@ -1,2 +1,5 @@
++    sys.exit(0)
++    os._exit(0)
++    sys.exit(1)
+ def test_charge():
+     pass
+diff --git a/tests/auth.test.ts b/tests/auth.test.ts
+index 1111111..2222222 100644
+--- a/tests/auth.test.ts
++++ b/tests/auth.test.ts
+@@ -1,2 +1,3 @@
++process.exit(0);
+";
+        let std_report = analyze_diff(diff).unwrap();
+        assert!(
+            std_report
+                .findings
+                .iter()
+                .all(|f| f.rule_id != "deep/early-exit-bypass"),
+            "must be off in standard profile"
+        );
+
+        let strict_cfg = Config::from_toml_str("profile = \"strict\"\n").unwrap();
+        let strict_report = analyze_diff_with_config(diff, &strict_cfg).unwrap();
+        let hits: Vec<_> = strict_report
+            .findings
+            .iter()
+            .filter(|f| f.rule_id == "deep/early-exit-bypass")
+            .collect();
+        assert_eq!(hits.len(), 3, "got: {hits:?}");
     }
 }

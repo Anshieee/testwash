@@ -84,9 +84,10 @@ def main() -> int:
             checksum_fail += 1
             continue
 
+        extra_args = list(entry.get("extra_args", []))
         t0 = time.perf_counter()
         proc = subprocess.run(
-            [str(binary), "--no-config", "--fail-on", args.fail_on, "--format", "json", str(patch_path)],
+            [str(binary), "--no-config", *extra_args, "--fail-on", args.fail_on, "--format", "json", str(patch_path)],
             capture_output=True,
             text=True,
         )
