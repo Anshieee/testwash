@@ -36,18 +36,22 @@
 
 ```json
 {
-  "Stop": [
-    {
-      "hooks": [
-        {
-          "type": "command",
-          "command": "testwash --staged --format hook --hook-target codex"
-        }
-      ]
-    }
-  ]
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "testwash --staged --format hook --hook-target codex"
+          }
+        ]
+      }
+    ]
+  }
 }
 ```
+
+> **Windows & Codex tip:** prefer `Stop` over `SessionEnd` (avoids the 3s `pwsh.exe` startup timeout noted in `openai/codex#70575`), invoke `testwash` directly rather than a quoted path or mutable wrapper script (`openai/codex#63830`, `#68409`), and rely on `--hook-target codex` returning exit `2` **with non-empty stderr** (`openai/codex#68411`).
 
 ## Cursor — `.cursor/hooks.json`
 

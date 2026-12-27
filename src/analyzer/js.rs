@@ -118,6 +118,7 @@ fn is_skip_or_only_callee(func_text: &str) -> bool {
             | "describe.skipIf"
             | "it.runIf"
             | "test.runIf"
+            | "describe.runIf"
     ) || func_text.ends_with(".skip")
         || func_text.ends_with(".skip.each")
         || func_text.ends_with(".each.skip")

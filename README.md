@@ -334,6 +334,14 @@ php = true
 "rust/added-allow" = "off"
 "python/*" = "warn"
 "python/added-skip" = "error"
+
+# User-defined literal/substring rules (zero regex, zero new crates — any language)
+[[custom_rules]]
+id = "custom/django-skip"
+pattern = "django_test_skips"
+severity = "warn"
+paths = ["tests/**"]
+message = "Added entry to dynamic skip registry"
 ```
 
 ---
@@ -350,16 +358,18 @@ php = true
 **OpenAI Codex CLI (`.codex/hooks.json`):**
 ```json
 {
-  "Stop": [
-    {
-      "hooks": [
-        {
-          "type": "command",
-          "command": "testwash --staged --format hook --hook-target codex"
-        }
-      ]
-    }
-  ]
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "testwash --staged --format hook --hook-target codex"
+          }
+        ]
+      }
+    ]
+  }
 }
 ```
 

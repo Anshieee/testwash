@@ -1,12 +1,14 @@
 {
-  "Stop": [
-    {
-      "hooks": [
-        {
-          "type": "command",
-          "command": "testwash --staged --format hook --hook-target codex"
-        }
-      ]
-    }
-  ]
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "testwash --staged --format hook --hook-target codex"
+          }
+        ]
+      }
+    ]
+  }
 }

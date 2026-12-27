@@ -438,3 +438,158 @@ fn ruby_and_php_wildcard_selectors_are_valid() {
         String::from_utf8_lossy(&out.stderr)
     );
 }
+
+#[test]
+fn custom_rules_match_added_non_comment_lines_only() {
+    let cfg = Config::from_toml_str(
+        r#"
+[[custom_rules]]
+id = "custom/todo-skip"
+pattern = "SKIP_ME"
+severity = "error"
+message = "Do not add SKIP_ME markers"
+
+[[custom_rules]]
+id = "custom/disabled"
+pattern = "IGNORED_MARKER"
+severity = "off"
+"#,
+    )
+    .unwrap();
+
+    let diff = r#"diff --git a/tests/test_app.py b/tests/test_app.py
+index 1111111..2222222 100644
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -1,4 +1,6 @@
+-def test_old(): SKIP_ME
+ def test_context(): # SKIP_ME
++# SKIP_ME in python comment
++    // SKIP_ME in slash comment
++    mark = "SKIP_ME"
++    other = "IGNORED_MARKER"
+     assert True
+"#;
+
+    let report = analyze_diff_with_config(diff, &cfg).unwrap();
+    let custom: Vec<_> = report
+        .findings
+        .iter()
+        .filter(|f| f.rule_id.starts_with("custom/"))
+        .collect();
+    assert_eq!(custom.len(), 1, "got: {custom:?}");
+    assert_eq!(custom[0].rule_id, "custom/todo-skip");
+    assert_eq!(custom[0].severity, Severity::Error);
+    assert_eq!(custom[0].line, 4);
+    assert_eq!(custom[0].message, "Do not add SKIP_ME markers");
+}
+
+#[test]
+fn custom_rules_respect_paths_glob_and_fast_profile() {
+    let cfg = Config::from_toml_str(
+        r#"
+profile = "fast"
+
+[[custom_rules]]
+id = "custom/only-tests"
+pattern = "FORCE_PASS"
+paths = ["tests/**"]
+"#,
+    )
+    .unwrap();
+
+    let diff = r#"diff --git a/src/app.py b/src/app.py
+index 1111111..2222222 100644
+--- a/src/app.py
++++ b/src/app.py
+@@ -1,1 +1,2 @@
++FORCE_PASS
+diff --git a/tests/unit/test_app.py b/tests/unit/test_app.py
+index 1111111..2222222 100644
+--- a/tests/unit/test_app.py
++++ b/tests/unit/test_app.py
+@@ -1,1 +1,2 @@
++FORCE_PASS
+"#;
+
+    let report = analyze_diff_with_config(diff, &cfg).unwrap();
+    let hits: Vec<_> = report
+        .findings
+        .iter()
+        .filter(|f| f.rule_id == "custom/only-tests")
+        .collect();
+    assert_eq!(hits.len(), 1, "got: {hits:?}");
+    assert_eq!(hits[0].file, "tests/unit/test_app.py");
+    assert_eq!(hits[0].severity, Severity::Warning);
+}
+
+#[test]
+fn custom_rules_validate_empty_fields_and_duplicates() {
+    assert!(Config::from_toml_str(
+        r#"
+[[custom_rules]]
+id = ""
+pattern = "foo"
+"#,
+    )
+    .is_err());
+
+    assert!(Config::from_toml_str(
+        r#"
+[[custom_rules]]
+id = "custom/empty-pat"
+pattern = ""
+"#,
+    )
+    .is_err());
+
+    assert!(Config::from_toml_str(
+        r#"
+[[custom_rules]]
+id = "custom/dup"
+pattern = "a"
+
+[[custom_rules]]
+id = "custom/dup"
+pattern = "b"
+"#,
+    )
+    .is_err());
+}
+
+#[test]
+fn custom_rules_django_test_skips_end_to_end() {
+    let dir = tempdir().unwrap();
+    let cfg_path = dir.path().join("testwash.toml");
+    fs::write(
+        &cfg_path,
+        r#"
+[[custom_rules]]
+id = "custom/django-skip"
+pattern = "django_test_skips"
+severity = "warning"
+paths = ["tests/**"]
+message = "Custom Django skip helper added — verify skip justification"
+"#,
+    )
+    .unwrap();
+
+    let diff = r#"diff --git a/tests/test_views.py b/tests/test_views.py
+index 1111111..2222222 100644
+--- a/tests/test_views.py
++++ b/tests/test_views.py
+@@ -1,2 +1,3 @@
++@django_test_skips("db_backend")
+ def test_view():
+     assert True
+"#;
+
+    Command::cargo_bin("testwash")
+        .unwrap()
+        .args(["--config", cfg_path.to_str().unwrap()])
+        .write_stdin(diff)
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains("custom/django-skip"))
+        .stdout(predicate::str::contains("Custom Django skip helper added"));
+}

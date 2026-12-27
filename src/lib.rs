@@ -280,6 +280,54 @@ fn collect_diff_hygiene_findings(files: &[FileDiff]) -> Vec<Finding> {
     out
 }
 
+fn collect_custom_rule_findings(files: &[FileDiff], config: &Config) -> Vec<Finding> {
+    let mut out = Vec::new();
+    for rule in &config.custom_rules {
+        let Some(severity) = rule
+            .severity
+            .unwrap_or(crate::config::RuleMode::Warning)
+            .to_severity()
+        else {
+            continue;
+        };
+        let paths = rule.paths.as_deref().unwrap_or(&[]);
+        for file in files {
+            let path = file.path();
+            if !paths.is_empty() && !paths.iter().any(|pat| config::glob_match(pat, path)) {
+                continue;
+            }
+            let language = Language::from_path(path).unwrap_or(Language::Yaml);
+            for hunk in &file.hunks {
+                for dl in &hunk.lines {
+                    if dl.kind != LineKind::Added {
+                        continue;
+                    }
+                    let trimmed = dl.content.trim();
+                    if trimmed.starts_with("//") || trimmed.starts_with('#') {
+                        continue;
+                    }
+                    if !dl.content.contains(&rule.pattern) {
+                        continue;
+                    }
+                    let message = rule.message.clone().unwrap_or_else(|| {
+                        format!("Custom rule `{}` matched `{}`", rule.id, rule.pattern)
+                    });
+                    out.push(Finding {
+                        rule_id: rule.id.clone(),
+                        severity,
+                        language,
+                        file: path.to_string(),
+                        line: dl.new_line.unwrap_or(1),
+                        message,
+                        evidence: trimmed.to_string(),
+                    });
+                }
+            }
+        }
+    }
+    out
+}
+
 /// Analyze a unified diff string with a custom [`Config`] and optional [`Baseline`] ratchet file.
 pub fn analyze_diff_with_config_and_baseline(
     input: &str,
@@ -305,6 +353,7 @@ pub fn analyze_diff_with_config_and_baseline(
     let mut raw_findings = analyzer::analyze_files(&files)?;
     raw_findings.extend(analyzer::deep::collect_findings(&files));
     raw_findings.extend(collect_diff_hygiene_findings(&files));
+    raw_findings.extend(collect_custom_rule_findings(&files, config));
 
     let mut suppressed = 0usize;
     let mut findings: Vec<_> = raw_findings

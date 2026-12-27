@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
@@ -142,6 +142,16 @@ impl Profile {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CustomRule {
+    pub id: String,
+    pub pattern: String,
+    pub severity: Option<RuleMode>,
+    pub paths: Option<Vec<String>>,
+    pub message: Option<String>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
@@ -155,6 +165,7 @@ pub struct Config {
     pub ignore: Vec<String>,
     pub languages: LanguageConfig,
     pub rules: BTreeMap<String, RuleMode>,
+    pub custom_rules: Vec<CustomRule>,
 }
 
 impl Config {
@@ -196,6 +207,27 @@ impl Config {
         for pat in self.include.iter().chain(self.ignore.iter()) {
             if pat.len() > MAX_GLOB_PATTERN_LEN {
                 bail!("glob pattern exceeds maximum length of {MAX_GLOB_PATTERN_LEN} characters");
+            }
+        }
+        let mut seen_custom_ids = BTreeSet::new();
+        for rule in &self.custom_rules {
+            if rule.id.trim().is_empty() {
+                bail!("custom rule `id` must not be empty");
+            }
+            if rule.pattern.trim().is_empty() {
+                bail!("custom rule `{}` pattern must not be empty", rule.id);
+            }
+            if !seen_custom_ids.insert(rule.id.as_str()) {
+                bail!("duplicate custom rule id `{}` in config", rule.id);
+            }
+            if let Some(paths) = &rule.paths {
+                for pat in paths {
+                    if pat.len() > MAX_GLOB_PATTERN_LEN {
+                        bail!(
+                            "glob pattern exceeds maximum length of {MAX_GLOB_PATTERN_LEN} characters"
+                        );
+                    }
+                }
             }
         }
         Ok(())
@@ -282,6 +314,10 @@ impl Config {
 
         if rule_id.starts_with("agent/") {
             return RuleMode::Off;
+        }
+
+        if self.custom_rules.iter().any(|r| r.id == rule_id) {
+            return RuleMode::from_severity(default_severity);
         }
 
         match self.active_profile() {
