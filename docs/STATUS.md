@@ -47,8 +47,8 @@ Total real merged OSS PRs audited across sessions: **76+** across 15 major repos
 
 ## Prioritized Next Steps
 
-1. Confirm `Release | v0.16.1` ([run 52005681773](https://github.com/Echolonius/testwash/actions/runs/52005681773)) — **done (7/7 jobs green)**; `Formula/testwash.rb` synced to `v0.16.1` checksums.
-2. Ship native AI-agent hook targets (`--hook-target claude-code|codex|cursor|copilot|aider`), `.claude-plugin/marketplace.json`, `.codex/hooks.json`, `AGENTS.md`, and `cargo-binstall` metadata — **done (`bc9888f`)**.
-3. Implement diff-only cross-file alias tracking in TS/JS and Python (`#11`).
-4. Build opt-in `testwash verify` isolated runner (`#15`) emitting SHA-256-linked `--receipt` evidence.
-5. Automate GHCR, npm, PyPI, and Homebrew tap publishing in `release.yml`, and expand read-only OSS precision benchmarks.
+1. **`v0.16.4` release & Homebrew sync** — **done** (`run 52053960320` green; `Formula/testwash.rb` synced to `v0.16.4` checksums).
+2. **Code organization & starter presets** — **done** (`src/analyzer/deep.rs` extracted from `src/lib.rs`, 5 validated configs in `examples/configs/`, `diff/harness-modified` rule added).
+3. Address the 2 `copilot-pull-request-reviewer` notes on [`github/awesome-copilot#7544`](https://github.com/github/awesome-copilot/pull/7544).
+4. Submit to `hesreallyhim/awesome-claude-code` on or after **2027-01-09** (via web UI issue form).
+5. Tackle open issues [`#29`](https://github.com/Echolonius/testwash/issues/29) (*dynamic skip registries*) and [`#30`](https://github.com/Echolonius/testwash/issues/30) (*automated npm/PyPI/MCP publishing in `release.yml`* once registry accounts are created).

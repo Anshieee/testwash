@@ -2,6 +2,7 @@ pub mod agent_config;
 mod aliases;
 pub mod ci;
 mod csharp;
+pub mod deep;
 mod go;
 mod java;
 mod js;
