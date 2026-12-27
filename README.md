@@ -17,7 +17,7 @@ Written in Rust with `tree-sitter`. No account, no API key, no runtime dependenc
 
 | Languages & Configs | Rules | Median Latency | Runtime Footprint |
 | :---: | :---: | :---: | :---: |
-| **8 + CI & configs** | **47 toggleable** | **4.4 ms p50** | **0 LLM · 0 runtime deps** |
+| **8 + CI & configs** | **48 toggleable** | **4.4 ms p50** | **0 LLM · 0 runtime deps** |
 
 *Rust · Python · TypeScript/JavaScript · Go · Java · C#/.NET · Ruby · PHP · `.github/workflows/*.yml` · `package.json` / `vitest` / `jest` / `pytest` configs*
 
@@ -239,10 +239,10 @@ Or run `testwash --base "$BASE" --head "$HEAD" --format markdown --output testwa
 
 ---
 
-## Rules (47)
+## Rules (48)
 
 <details>
-<summary><b>View all 47 rules across 8 languages, CI configs, diff hygiene, and opt-in agent checks</b></summary>
+<summary><b>View all 48 rules across 8 languages, CI configs, diff hygiene, and opt-in agent checks</b></summary>
 
 | Rule ID | Severity | What it catches |
 | --- | --- | --- |
@@ -259,7 +259,8 @@ Or run `testwash --base "$BASE" --head "$HEAD" --format markdown --output testwa
 | `python/broad-except` | warning | Broad `except:` / `except Exception:` swallowing errors in test code |
 | `python/tolerance-loosened` | error | Numeric tolerance (`rel=`/`abs=` in `pytest.approx`) loosened to a larger value |
 | `js/deleted-test` | error | Deleted `it(...)` / `test(...)` call |
-| `js/added-skip` | error | Newly added `.skip(` / `.only(` / `xtest(` / `xit(` / `xdescribe(` / `{ skip: true }` / early `return;` |
+| `js/added-skip` | error | Newly added `.skip(` / `.only(` / `xtest(` / `xit(` / `xdescribe(` / `{ skip: true }` / early `return;` / `.skipIf(true)` / `.runIf(false)` |
+| `js/added-conditional-skip` | warning | Newly added conditional `.skipIf(cond)` / `.runIf(cond)` guard with a dynamic condition |
 | `js/added-todo` | warning | Newly added `.todo(` placeholder test |
 | `js/added-suppression` | warning | Newly added `eslint-disable` / `@ts-ignore` / `@ts-expect-error` comment |
 | `js/assertion-weakened` | error | `expect().toBe`/`.toEqual`/`.toStrictEqual` weakened to `.toBeDefined`/`.toBeTruthy` or removed |

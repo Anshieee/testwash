@@ -331,6 +331,7 @@ impl Config {
                     rule_id,
                     "rust/added-ignore-with-reason"
                         | "python/added-conditional-skip"
+                        | "js/added-conditional-skip"
                         | "js/added-todo"
                         | "python/broad-except"
                         | "ci/workflow-weakened"

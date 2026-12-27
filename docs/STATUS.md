@@ -8,7 +8,7 @@ This file is the single source of truth for any new conversation, collaborator, 
 
 - **Latest tag:** `v0.16.3` (adds `--hook-target` for 5 AI agents, `--mcp` stdio mode, `server.json`, cross-file skip alias tracking `#11`, `deep/mocked-subject` `#12`, opt-in `agent/*` checks `#14`, opt-in `--verify` isolated runner `#15`, `cargo-binstall`, live GitHub Pages, and `Echolonius/homebrew-tap`)
 - **Languages (8 + CI YAML):** Rust, Python, TypeScript/JavaScript, Go, Java, C#/.NET, Ruby, PHP, `.github/workflows/*.yml`
-- **Rules:** 47 toggleable rules across `fast` / `standard` / `strict` profiles (+ opt-in `agent/*`, `deep/early-exit-bypass`, `deep/prod-test-env-branch`)
+- **Rules:** 48 toggleable rules across `fast` / `standard` / `strict` profiles (+ opt-in `agent/*`, `deep/early-exit-bypass`, `deep/prod-test-env-branch`)
 - **Local tests:** 108/108 passing, `clippy -D warnings` clean, `fmt` clean
 - **GitHub repo settings:** Discussions enabled (`has_discussions: true`), high-intent AI-agent & CI discovery topics set
 - **GitHub traction (as of 2026-12-26):** 0 external stars (1 total including owner), 0 forks, 0 watchers, 0 recorded 14-day views/clones (traffic API lags ~24h)

@@ -93,6 +93,12 @@ pub const RULES: &[RuleMeta] = &[
         default_severity: Severity::Error,
     },
     RuleMeta {
+        id: "js/added-conditional-skip",
+        name: "JsAddedConditionalSkip",
+        short_description: "JS/TS conditional skip or platform guard (.skipIf / .runIf with dynamic condition) was added",
+        default_severity: Severity::Warning,
+    },
+    RuleMeta {
         id: "js/added-todo",
         name: "JsAddedTodo",
         short_description: "JS/TS placeholder test (.todo) was added",

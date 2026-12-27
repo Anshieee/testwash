@@ -607,11 +607,25 @@ pub fn analyze(file: &FileDiff, lang: Language) -> Result<FileAnalysis> {
 
     for item in new_skips {
         let callee = item.key.split('(').next().unwrap_or("");
+        let cond_arg = item
+            .key
+            .split_once('(')
+            .map(|(_, r)| r.trim_end_matches(')').trim())
+            .unwrap_or("");
+        let is_dynamic_conditional = (callee.ends_with(".skipIf")
+            && !matches!(cond_arg, "true" | "1" | "!false"))
+            || (callee.ends_with(".runIf") && !matches!(cond_arg, "false" | "0" | "!true"));
         let (rule_id, severity, msg) = if callee.ends_with(".todo") {
             (
                 "js/added-todo",
                 Severity::Warning,
                 format!("Added placeholder `.todo` test `{}`", item.key),
+            )
+        } else if is_dynamic_conditional {
+            (
+                "js/added-conditional-skip",
+                Severity::Warning,
+                format!("Added conditional skip `{}`", item.key),
             )
         } else if item.key.contains(".only") {
             (
