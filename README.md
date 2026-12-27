@@ -302,6 +302,8 @@ Or run `testwash --base "$BASE" --head "$HEAD" --format markdown --output testwa
 
 ## Customization (`testwash.toml`)
 
+Pick a starter preset from [`examples/configs/`](examples/configs/) (`library`, `sdk-codegen`, `monorepo-web`, `eval-harness`, `legacy-ratchet`), or generate a commented default config:
+
 ```bash
 testwash --print-default-config > testwash.toml   # generate commented starter config
 testwash --list-rules                              # inspect every rule & effective mode

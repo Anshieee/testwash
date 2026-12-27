@@ -1,0 +1,14 @@
+# Balanced preset for open-source libraries and CLI tools.
+profile = "standard"
+fail_on = "warning"
+max_errors = 0
+
+ignore = [
+  "examples/**",
+  "fixtures/**",
+]
+
+[rules]
+# Uncomment if your repo frequently adds documented lint suppressions in tests.
+# "python/added-suppression" = "warn"
+# "rust/added-allow" = "warn"

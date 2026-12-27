@@ -1,0 +1,17 @@
+# Preset for API/OpenAPI/Stainless codegen SDK repositories.
+# Keeps handwritten tests strict while avoiding noise on generated stubs.
+profile = "standard"
+fail_on = "error"
+max_errors = 0
+
+ignore = [
+  # Adjust to match your generator's output directory:
+  # "tests/api_resources/**",
+  "examples/**",
+]
+
+[rules]
+"python/added-conditional-skip" = "warn"
+"js/added-conditional-skip" = "warn"
+"python/added-suppression" = "warn"
+"js/added-suppression" = "warn"

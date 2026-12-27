@@ -1,0 +1,12 @@
+# Incremental ratchet preset for existing repos with legacy skips or suppressions.
+# Generate your initial baseline once:
+#   testwash --write-baseline .testwash-baseline.json --base origin/main --head HEAD
+profile = "standard"
+fail_on = "error"
+baseline = ".testwash-baseline.json"
+max_errors = 0
+
+[rules]
+"python/added-conditional-skip" = "warn"
+"js/added-conditional-skip" = "warn"
+"rust/added-ignore-with-reason" = "warn"

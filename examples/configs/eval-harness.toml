@@ -1,0 +1,15 @@
+# High-assurance preset for AI coding-agent evals, RL harnesses, and reward-gated repos.
+# Enables every anti-reward-hacking rule including opt-in agent/* config checks.
+profile = "strict"
+fail_on = "warning"
+max_errors = 0
+max_warnings = 0
+allow_inline_comments = false
+
+[rules]
+"deep/early-exit-bypass" = "error"
+"deep/prod-test-env-branch" = "error"
+"deep/mocked-subject" = "warn"
+"agent/unpinned-mcp-package" = "warn"
+"agent/wildcard-tool-permission" = "warn"
+"agent/hook-disabled" = "error"

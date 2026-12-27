@@ -1,0 +1,17 @@
+# Preset for TypeScript/JavaScript monorepos and web applications.
+# Blocks deleted tests, hard skips, and weakened assertions while allowing
+# legitimate platform guards (it.runIf / test.skipIf) as non-blocking warnings.
+profile = "standard"
+fail_on = "error"
+max_errors = 0
+
+ignore = [
+  "**/__fixtures__/**",
+  "**/dist/**",
+  "**/build/**",
+]
+
+[rules]
+"js/added-conditional-skip" = "warn"
+"js/added-todo" = "warn"
+"js/added-suppression" = "warn"
