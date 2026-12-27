@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline';" />
+  <title>testwash — Zero-LLM Test-Integrity Gate for AI Coding Agents</title>
+  <meta name="description" content="Blocks AI coding agents from weakening, skipping, or deleting tests before merge. Zero-LLM, offline Rust + tree-sitter CI gate and native Claude Code, Codex, Cursor, Copilot, and Aider hooks." />
+  <style>
+    :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --fg:#e6edf3; --muted:#8b949e; --accent:#f78166; --ok:#3fb950; --link:#58a6ff; }
+    * { box-sizing: border-box; }
+    body { margin:0; font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--fg); }
+    main { max-width:900px; margin:0 auto; padding:48px 20px 64px; }
+    header { text-align:center; margin-bottom:40px; }
+    h1 { font-size:2.4rem; margin:0 0 12px; letter-spacing:-0.02em; }
+    .tag { font-size:1.15rem; color:var(--muted); max-width:660px; margin:0 auto 24px; }
+    .cta { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
+    .btn { display:inline-block; padding:10px 18px; border-radius:8px; text-decoration:none; font-weight:600; border:1px solid var(--border); color:var(--fg); background:var(--card); }
+    .btn.primary { background:var(--accent); color:#0d1117; border-color:var(--accent); }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; margin:28px 0; }
+    .stat { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px; text-align:center; }
+    .stat strong { display:block; font-size:1.35rem; color:var(--fg); }
+    .stat span { color:var(--muted); font-size:0.9rem; }
+    section { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:22px 24px; margin:20px 0; }
+    h2 { margin:0 0 12px; font-size:1.25rem; }
+    pre { margin:10px 0 0; padding:14px; border-radius:8px; background:#010409; border:1px solid var(--border); overflow-x:auto; font-size:0.88rem; }
+    code { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; }
+    table { width:100%; border-collapse:collapse; font-size:0.92rem; }
+    th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--border); }
+    th { color:var(--muted); font-weight:600; }
+    a { color:var(--link); }
+    .ok { color:var(--ok); font-weight:600; }
+    img { max-width:100%; border-radius:8px; border:1px solid var(--border); margin-top:12px; }
+    footer { text-align:center; color:var(--muted); font-size:0.9rem; margin-top:40px; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>testwash</h1>
+      <p class="tag">Blocks AI coding agents from weakening, skipping, or deleting your tests before merge — zero LLM, ~4 ms, offline.</p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/Echolonius/testwash">View on GitHub</a>
+        <a class="btn" href="https://github.com/marketplace/actions/testwash">GitHub Action</a>
+        <a class="btn" href="https://crates.io/crates/testwash">crates.io</a>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="stat"><strong>8 + CI</strong><span>Languages &amp; runner configs</span></div>
+      <div class="stat"><strong>42 rules</strong><span>Toggleable AST checks</span></div>
+      <div class="stat"><strong>~4.4 ms</strong><span>Median PR diff latency</span></div>
+      <div class="stat"><strong>0 deps</strong><span>No LLM, no API key, no network</span></div>
+    </div>
+
+    <section>
+      <h2>Install in seconds</h2>
+      <pre><code># Homebrew (macOS / Linux)
+brew install Echolonius/tap/testwash
+
+# Cargo / prebuilt binary
+cargo binstall testwash
+cargo install testwash
+
+# Shell (Linux x86_64/ARM64, macOS ARM64)
+curl -fsSL https://raw.githubusercontent.com/Echolonius/testwash/main/scripts/install.sh | sh
+
+# Try it offline right away
+testwash --demo</code></pre>
+    </section>
+
+    <section>
+      <h2>Native AI coding agent hooks</h2>
+      <p>Drop directly into your agent loop so weakened or skipped tests get blocked before a commit or PR ever lands:</p>
+      <pre><code>testwash --staged --format hook --hook-target claude-code   # exit 2 blocks Claude Code
+testwash --staged --format hook --hook-target codex         # exit 2 blocks Codex CLI
+testwash --staged --format hook --hook-target cursor        # .cursor/hooks.json
+testwash --staged --format hook --hook-target copilot       # .github/hooks/testwash.json
+testwash --staged --format hook --hook-target aider         # .aider.conf.yml lint-cmd
+testwash --mcp                                              # zero-dep stdio MCP server</code></pre>
+      <p>Full copy-paste configs: <a href="https://github.com/Echolonius/testwash/blob/main/docs/HOOKS.md">docs/HOOKS.md</a></p>
+    </section>
+
+    <section>
+      <h2>Verified &amp; reproducible</h2>
+      <table>
+        <thead><tr><th>Check</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td>Adversarial AI-agent patch suite</td><td class="ok">22 / 22 caught (0% FP)</td></tr>
+          <tr><td>Automated tests</td><td class="ok">101 / 101 passing</td></tr>
+          <tr><td>Supply chain</td><td>SHA-256 checksums + Sigstore build provenance + OpenSSF Scorecard</td></tr>
+          <tr><td>Manifest</td><td>88 SHA-256-pinned patches (<code>benchmarks/manifest.json</code>)</td></tr>
+        </tbody>
+      </table>
+      <img src="report-preview.svg" alt="testwash offline HTML report preview" />
+    </section>
+
+    <footer>
+      MIT Licensed &middot; <a href="https://github.com/Echolonius/testwash/blob/main/SECURITY.md">Security</a> &middot; <a href="https://github.com/Echolonius/testwash/blob/main/TRANSPARENCY.md">Transparency</a> &middot; <a href="https://github.com/Echolonius/testwash/blob/main/CONTRIBUTING.md">Contributing</a>
+    </footer>
+  </main>
+</body>
+</html>

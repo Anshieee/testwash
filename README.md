@@ -53,7 +53,7 @@ testwash --demo
 
 **Homebrew (macOS / Linux):**
 ```bash
-brew install Echolonius/testwash/testwash
+brew install Echolonius/tap/testwash
 ```
 *(Or install directly from [`Formula/testwash.rb`](Formula/testwash.rb).)*
 
