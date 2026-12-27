@@ -267,6 +267,12 @@ pub const RULES: &[RuleMeta] = &[
         default_severity: Severity::Warning,
     },
     RuleMeta {
+        id: "diff/harness-modified",
+        name: "TestHarnessModified",
+        short_description: "Shared test setup/harness file (e.g., conftest.py, vitest.setup.*, jest.setup.*, spec_helper.rb) was modified",
+        default_severity: Severity::Warning,
+    },
+    RuleMeta {
         id: "diff/line-truncated",
         name: "DiffLineTruncated",
         short_description: "A diff line in a test file exceeded the 8 KiB parser cap and could hide weakenings",

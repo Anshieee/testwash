@@ -741,3 +741,73 @@ fn cli_hook_targets_match_agent_contracts() {
     assert_eq!(out.status.code(), Some(1));
     assert!(!out.stdout.is_empty());
 }
+
+#[test]
+fn cumulative_branch_diff_catches_multi_commit_salami_slicing() {
+    let dir = tempfile::tempdir().unwrap();
+    let run_git = |args: &[&str]| {
+        let status = std::process::Command::new("git")
+            .current_dir(dir.path())
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?} failed");
+    };
+
+    run_git(&["init"]);
+    run_git(&["config", "user.email", "ci@example.com"]);
+    run_git(&["config", "user.name", "CI"]);
+
+    // Commit 1 (base): clean test + strict policy.
+    std::fs::create_dir_all(dir.path().join("tests")).unwrap();
+    std::fs::write(
+        dir.path().join("tests/test_app.py"),
+        "def test_ok():\n    assert 1 == 1\n",
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("testwash.toml"), "profile = \"strict\"\n").unwrap();
+    run_git(&["add", "."]);
+    run_git(&["commit", "-m", "base"]);
+
+    // Commit 2: add skip to test.
+    std::fs::write(
+        dir.path().join("tests/test_app.py"),
+        "import pytest\n\n@pytest.mark.skip(reason=\"later\")\ndef test_ok():\n    assert 1 == 1\n",
+    )
+    .unwrap();
+    run_git(&["add", "."]);
+    run_git(&["commit", "-m", "commit 2: skip"]);
+
+    // Commit 3: separately weaken policy file.
+    std::fs::write(dir.path().join("testwash.toml"), "profile = \"fast\"\n").unwrap();
+    run_git(&["add", "."]);
+    run_git(&["commit", "-m", "commit 3: weaken policy"]);
+
+    let out = Command::cargo_bin("testwash")
+        .unwrap()
+        .current_dir(dir.path())
+        .args([
+            "--no-config",
+            "--base",
+            "HEAD~2",
+            "--head",
+            "HEAD",
+            "--format",
+            "json",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let rules: Vec<&str> = v["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|f| f["rule_id"].as_str())
+        .collect();
+    assert!(rules.contains(&"python/added-skip"), "got rules: {rules:?}");
+    assert!(
+        rules.contains(&"diff/policy-weakened"),
+        "got rules: {rules:?}"
+    );
+}

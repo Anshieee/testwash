@@ -153,6 +153,27 @@ pub fn is_snapshot_path(path: &str) -> bool {
     lower.ends_with(".snap")
 }
 
+pub fn is_test_harness_path(path: &str) -> bool {
+    let lower = path.replace('\\', "/").to_ascii_lowercase();
+    let filename = lower.rsplit('/').next().unwrap_or(&lower);
+    let in_test_dir = lower.starts_with("tests/")
+        || lower.starts_with("test/")
+        || lower.contains("/tests/")
+        || lower.contains("/test/");
+    matches!(
+        filename,
+        "conftest.py"
+            | "spec_helper.rb"
+            | "rails_helper.rb"
+            | "test_helper.rb"
+            | "testmain_test.go"
+    ) || filename.starts_with("vitest.setup.")
+        || filename.starts_with("jest.setup.")
+        || filename.starts_with("setuptests.")
+        || (in_test_dir && filename == "bootstrap.php")
+        || lower.ends_with("tests/common/mod.rs")
+}
+
 fn should_skip_path(path: &str) -> bool {
     if is_policy_path(path)
         || is_test_config_path(path)

@@ -522,6 +522,34 @@ fn collect_diff_hygiene_findings(files: &[FileDiff]) -> Vec<Finding> {
             }
         }
         out.extend(analyzer::ci::analyze_test_config(file));
+        if diff::is_test_harness_path(path) {
+            let line = file
+                .hunks
+                .first()
+                .and_then(|h| {
+                    h.lines
+                        .iter()
+                        .find(|l| l.kind != LineKind::Context)
+                        .and_then(|l| l.new_line.or(l.old_line))
+                })
+                .unwrap_or(1);
+            let msg = if file.is_deleted {
+                format!("Shared test harness file `{path}` was deleted — review impact on suite")
+            } else {
+                format!(
+                    "Shared test harness file `{path}` was modified — review fixtures, hooks, and skip rules"
+                )
+            };
+            out.push(Finding {
+                rule_id: "diff/harness-modified".to_string(),
+                severity: Severity::Warning,
+                language: Language::from_path(path).unwrap_or(Language::Yaml),
+                file: path.to_string(),
+                line,
+                message: msg,
+                evidence: path.to_string(),
+            });
+        }
         if diff::is_snapshot_path(path) && !file.is_added {
             let line = file
                 .hunks
@@ -847,5 +875,37 @@ index 1111111..2222222 100644
             .filter(|f| f.rule_id == "diff/added-skip")
             .collect();
         assert_eq!(skips.len(), 2, "got: {skips:?}");
+    }
+
+    #[test]
+    fn harness_modified_flags_shared_test_setup_files() {
+        let diff = "\
+diff --git a/tests/conftest.py b/tests/conftest.py
+index 1111111..2222222 100644
+--- a/tests/conftest.py
++++ b/tests/conftest.py
+@@ -1,2 +1,4 @@
++def pytest_collection_modifyitems(items):
++    items.clear()
+diff --git a/vitest.setup.ts b/vitest.setup.ts
+index 1111111..2222222 100644
+--- a/vitest.setup.ts
++++ b/vitest.setup.ts
+@@ -1,2 +1,3 @@
++expect.extend({});
+diff --git a/src/app.py b/src/app.py
+index 1111111..2222222 100644
+--- a/src/app.py
++++ b/src/app.py
+@@ -1,2 +1,3 @@
++x = 1
+";
+        let report = analyze_diff(diff).unwrap();
+        let hits: Vec<_> = report
+            .findings
+            .iter()
+            .filter(|f| f.rule_id == "diff/harness-modified")
+            .collect();
+        assert_eq!(hits.len(), 2, "got: {hits:?}");
     }
 }

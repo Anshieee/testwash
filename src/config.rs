@@ -339,6 +339,7 @@ impl Config {
                         | "deep/empty-test-body"
                         | "deep/early-exit-bypass"
                         | "diff/added-skip"
+                        | "diff/harness-modified"
                 ) {
                     RuleMode::Error
                 } else {
