@@ -5,9 +5,14 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,6 +49,7 @@ jobs:
         run: python3 scripts/gen_report_preview.py --check
 
   test:
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
