@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.16.2] - 2026-12-26
+
+### Added
+
+- **Native AI-agent hook targets (`--hook-target`):** added `generic`, `claude-code` (exit `2` + stderr blocking), `codex` (exit `2` + stderr blocking), `cursor`, `copilot`, and `aider` output/exit contracts in `src/output.rs` and `src/main.rs`.
+- **Agent & plugin manifests:** added `.claude-plugin/marketplace.json`, `.codex/hooks.json`, `AGENTS.md`, `docs/HOOKS.md`, `docs/SCHEMAS.md`, `.github/CODEOWNERS`, `.github/dependabot.yml`, and `examples/reusable-testwash.yml`.
+- **Packaging & CI trust:** added `[package.metadata.binstall]` to `Cargo.toml`, OCI labels to `Dockerfile`, `receipt-file` and `verify-provenance` inputs + Linux ARM64 prebuilt lookup in `action.yml`, OpenSSF Scorecard workflow, opt-in Codex PR review workflow, and strict `dogfood` PR gate in CI.
+- **Benchmarks & tests:** added Ruby/PHP adversarial patches (`19`–`22`, now 22 adversarial / 88 manifest entries) and 10 new edge-case tests for `ci/workflow-weakened` and `diff/policy-weakened`.
+
+### Fixed
+
+- Added missing `"ruby"` and `"php"` prefixes to `is_valid_rule_selector` in `src/config.rs`.
+- Hardened `wrappers/npm/bin/testwash.js` (PowerShell quoting + `-LiteralPath`), `wrappers/pypi/testwash_cli.py` (safe tar extraction), `scripts/install.sh` (Linux ARM64 + TLS 1.2 + exact `awk` checksum match), `scripts/install.ps1` (TLS 1.2 + hex check + `-LiteralPath`), and `action.yml` (version validation + `--locked` fallback + exact `awk` checksum match).
+- Tightened `is_tautology_line` (`assert x == x`, `or True`, `expect(x).toBe(x)`), `is_empty_test_body_line` (Java, C#, Ruby, PHP), and disallowed inline `testwash:allow` from silencing `ci/workflow-weakened` under `strict`.
+- Fixed stale docs across `README.md`, `SECURITY.md`, `TRANSPARENCY.md`, `CONTRIBUTING.md`, `docs/STATUS.md`, and `ROADMAP.md`; removed outdated `docs/launch-drafts.md`.
+
 ## [0.16.1] - 2026-12-26
 
 ### Added
