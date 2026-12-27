@@ -56,9 +56,11 @@ pub fn analyze_files(files: &[FileDiff]) -> Result<Vec<Finding>> {
 
         // Catch git renames that move a test file out of test discovery (or to a non-code extension).
         if let Some(old_path) = file.renamed_from.as_deref() {
+            let old_is_code_test =
+                is_test_path(old_path) && Language::from_path(old_path).is_some();
             let new_is_active_test =
                 is_test_path(&file.new_path) && Language::from_path(&file.new_path).is_some();
-            if is_test_path(old_path) && !new_is_active_test {
+            if old_is_code_test && !new_is_active_test {
                 let lang = Language::from_path(old_path)
                     .or_else(|| Language::from_path(&file.new_path))
                     .unwrap_or(Language::Python);
@@ -360,4 +362,37 @@ where
     }
 
     (remaining_removed, remaining_added)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::diff::parse_unified_diff;
+
+    #[test]
+    fn fixture_json_rename_does_not_trigger_test_file_renamed() {
+        let diff = "\
+diff --git a/tests/fixtures/v0.1.0/snapshot.json b/tests/fixtures/v0.2.0/snapshot.json
+similarity index 90%
+rename from tests/fixtures/v0.1.0/snapshot.json
+rename to tests/fixtures/v0.2.0/snapshot.json
+--- a/tests/fixtures/v0.1.0/snapshot.json
++++ b/tests/fixtures/v0.2.0/snapshot.json
+@@ -1 +1 @@
+-{\"v\": 1}
++{\"v\": 2}
+diff --git a/tests/test_auth.py b/tests/test_auth.py.bak
+similarity index 100%
+rename from tests/test_auth.py
+rename to tests/test_auth.py.bak
+";
+        let files = parse_unified_diff(diff);
+        let findings = analyze_files(&files).unwrap();
+        let renamed: Vec<_> = findings
+            .iter()
+            .filter(|f| f.rule_id == "diff/test-file-renamed")
+            .collect();
+        assert_eq!(renamed.len(), 1, "got: {renamed:?}");
+        assert_eq!(renamed[0].file, "tests/test_auth.py.bak");
+    }
 }
