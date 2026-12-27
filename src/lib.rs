@@ -223,7 +223,8 @@ fn is_empty_test_body_line(
                     && matches!(next_sig, Some("});") | Some("})")))
         }
         Language::Python => {
-            if t.starts_with("def test_") && t.ends_with(':') {
+            if (t.starts_with("def test_") || t.starts_with("async def test_")) && t.ends_with(':')
+            {
                 return matches!(next_sig, Some("pass") | Some("...") | Some("Ellipsis"));
             }
             false

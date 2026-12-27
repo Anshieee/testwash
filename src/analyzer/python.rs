@@ -264,10 +264,22 @@ fn extract_tolerances_from_text(text: &str, line_no: usize, out: &mut Vec<PyTole
 struct PySideItems {
     tests: Vec<PyItem>,
     skips: Vec<PyItem>,
+    conditional_skip_keys: std::collections::HashSet<String>,
     suppressions: Vec<PyItem>,
     asserts: Vec<PyAssert>,
     broad_excepts: Vec<PyItem>,
     tolerances: Vec<PyTolerance>,
+}
+
+fn is_inside_conditional_guard(node: Node<'_>) -> bool {
+    let mut cur = node.parent();
+    while let Some(p) = cur {
+        if matches!(p.kind(), "if_statement" | "except_clause") {
+            return true;
+        }
+        cur = p.parent();
+    }
+    false
 }
 
 fn extract_side_items(
@@ -368,6 +380,9 @@ fn extract_side_items(
                             {
                                 if let Ok(text) = node.utf8_text(src) {
                                     let norm = normalize_ws(text);
+                                    if is_inside_conditional_guard(node) {
+                                        out.conditional_skip_keys.insert(norm.clone());
+                                    }
                                     out.skips.push(PyItem {
                                         line: line_no,
                                         evidence: norm.clone(),
@@ -542,8 +557,9 @@ pub fn analyze(file: &FileDiff) -> Result<FileAnalysis> {
 
     let (_, new_skips) = cancel_unchanged(rem.skips, add.skips, |i| i.key.clone());
     for item in new_skips {
-        let is_conditional = item.evidence.trim_start().starts_with('@')
-            && is_conditional_skip_decorator(&item.evidence);
+        let is_conditional = (item.evidence.trim_start().starts_with('@')
+            && is_conditional_skip_decorator(&item.evidence))
+            || add.conditional_skip_keys.contains(&item.key);
         let (rule_id, severity, message) = if is_conditional {
             (
                 "python/added-conditional-skip",
