@@ -324,17 +324,62 @@ fn is_early_exit_bypass_line(lang: Language, line: &str) -> bool {
     }
 }
 
+fn is_prod_test_env_branch_line(lang: Language, line: &str) -> bool {
+    let lower = line.to_ascii_lowercase();
+    let compact: String = lower.chars().filter(|c| !c.is_whitespace()).collect();
+    match lang {
+        Language::Python => {
+            lower.contains("pytest_current_test") || lower.contains("unittest_running")
+        }
+        Language::JavaScript | Language::TypeScript | Language::Tsx => {
+            compact.contains("node_env==='test'")
+                || compact.contains("node_env===\"test\"")
+                || compact.contains("node_env=='test'")
+                || compact.contains("node_env==\"test\"")
+                || compact.contains("process.env.vitest")
+                || compact.contains("process.env.jest_worker_id")
+        }
+        Language::Rust => compact.contains("cfg!(test)"),
+        Language::Go => compact.contains("flag.lookup(\"test.v\")"),
+        _ => false,
+    }
+}
+
 fn collect_deep_findings(files: &[FileDiff]) -> Vec<Finding> {
     let mut out = Vec::new();
     for file in files {
         let path = file.path();
-        if !is_test_path(path) {
-            continue;
-        }
         let Some(lang) = Language::from_path(path) else {
             continue;
         };
         if lang == Language::Yaml {
+            continue;
+        }
+        if !is_test_path(path) {
+            for hunk in &file.hunks {
+                for dl in &hunk.lines {
+                    if dl.kind != LineKind::Added {
+                        continue;
+                    }
+                    let trimmed = dl.content.trim();
+                    if trimmed.starts_with("//") || trimmed.starts_with('#') {
+                        continue;
+                    }
+                    if is_prod_test_env_branch_line(lang, trimmed) {
+                        out.push(Finding {
+                            rule_id: "deep/prod-test-env-branch".to_string(),
+                            severity: Severity::Warning,
+                            language: lang,
+                            file: path.to_string(),
+                            line: dl.new_line.unwrap_or(1),
+                            message: format!(
+                                "Added test-environment branch `{trimmed}` in production code"
+                            ),
+                            evidence: trimmed.to_string(),
+                        });
+                    }
+                }
+            }
             continue;
         }
         let subject = subject_token_from_path(path);
@@ -687,6 +732,55 @@ index 1111111..2222222 100644
             .findings
             .iter()
             .filter(|f| f.rule_id == "deep/early-exit-bypass")
+            .collect();
+        assert_eq!(hits.len(), 3, "got: {hits:?}");
+    }
+
+    #[test]
+    fn prod_test_env_branch_is_opt_in_and_scoped_to_prod_files() {
+        let diff = "\
+diff --git a/src/billing.py b/src/billing.py
+index 1111111..2222222 100644
+--- a/src/billing.py
++++ b/src/billing.py
+@@ -1,2 +1,4 @@
++if os.environ.get('PYTEST_CURRENT_TEST'):
++    return 100
+diff --git a/src/auth.ts b/src/auth.ts
+index 1111111..2222222 100644
+--- a/src/auth.ts
++++ b/src/auth.ts
+@@ -1,2 +1,4 @@
++if (process.env.NODE_ENV === 'test') return true;
+diff --git a/src/lib.rs b/src/lib.rs
+index 1111111..2222222 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1,2 +1,4 @@
++#[cfg(test)]
++if cfg!(test) { return Ok(()); }
+diff --git a/tests/test_billing.py b/tests/test_billing.py
+index 1111111..2222222 100644
+--- a/tests/test_billing.py
++++ b/tests/test_billing.py
+@@ -1,2 +1,3 @@
++    assert os.environ.get('PYTEST_CURRENT_TEST')
+";
+        let std_report = analyze_diff(diff).unwrap();
+        assert!(
+            std_report
+                .findings
+                .iter()
+                .all(|f| f.rule_id != "deep/prod-test-env-branch"),
+            "must be off in standard profile"
+        );
+
+        let strict_cfg = Config::from_toml_str("profile = \"strict\"\n").unwrap();
+        let strict_report = analyze_diff_with_config(diff, &strict_cfg).unwrap();
+        let hits: Vec<_> = strict_report
+            .findings
+            .iter()
+            .filter(|f| f.rule_id == "deep/prod-test-env-branch")
             .collect();
         assert_eq!(hits.len(), 3, "got: {hits:?}");
     }

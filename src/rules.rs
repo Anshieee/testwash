@@ -231,6 +231,12 @@ pub const RULES: &[RuleMeta] = &[
         default_severity: Severity::Error,
     },
     RuleMeta {
+        id: "deep/prod-test-env-branch",
+        name: "DeepProdTestEnvBranch",
+        short_description: "Opt-in: added branch on test-only env/compile flag (e.g., PYTEST_CURRENT_TEST, NODE_ENV==='test', cfg!(test)) in production code",
+        default_severity: Severity::Warning,
+    },
+    RuleMeta {
         id: "diff/test-file-renamed",
         name: "TestFileRenamed",
         short_description: "Test file was renamed to a non-test path, dropping it from test discovery",

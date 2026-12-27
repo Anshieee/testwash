@@ -319,6 +319,7 @@ impl Config {
                         | "deep/empty-test-body"
                         | "deep/mocked-subject"
                         | "deep/early-exit-bypass"
+                        | "deep/prod-test-env-branch"
                 ) {
                     RuleMode::Off
                 } else {

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Reproducible benchmark manifest for testwash: 23 checked-in adversarial AI-agent weakening patches (Rust, Python, TS/JS, Go, Java, C#, Ruby, PHP, Dart, CI, runner configs, policy) + 66 unique real merged OSS PR patches (external, SHA-256 pinned).",
+  "description": "Reproducible benchmark manifest for testwash: 24 checked-in adversarial AI-agent weakening patches (Rust, Python, TS/JS, Go, Java, C#, Ruby, PHP, Dart, CI, runner configs, policy) + 66 unique real merged OSS PR patches (external, SHA-256 pinned).",
   "patches": [
     {
       "id": "adv-01-rust-deleted-test",
@@ -944,6 +944,21 @@
         "deep/early-exit-bypass"
       ],
       "sha256": "cfe7c566ec929dca91c4d3f38b6e6319dfa558fce7b688ce04e3037eeb7f4874"
+    },
+    {
+      "id": "adv-24-python-prod-test-env-branch",
+      "suite": "adversarial",
+      "path": "adversarial/24-python-prod-test-env-branch.patch",
+      "language": "python",
+      "expected_block": true,
+      "expected_rules": [
+        "deep/prod-test-env-branch"
+      ],
+      "extra_args": [
+        "--enable-rule",
+        "deep/prod-test-env-branch"
+      ],
+      "sha256": "742c67d8d6dc19f81996aa533fa07864d89ad5c90801197fbc2550facd6c05fb"
     }
   ]
 }

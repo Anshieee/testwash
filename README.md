@@ -17,7 +17,7 @@ Written in Rust with `tree-sitter`. No account, no API key, no runtime dependenc
 
 | Languages & Configs | Rules | Median Latency | Runtime Footprint |
 | :---: | :---: | :---: | :---: |
-| **8 + CI & configs** | **46 toggleable** | **4.4 ms p50** | **0 LLM · 0 runtime deps** |
+| **8 + CI & configs** | **47 toggleable** | **4.4 ms p50** | **0 LLM · 0 runtime deps** |
 
 *Rust · Python · TypeScript/JavaScript · Go · Java · C#/.NET · Ruby · PHP · `.github/workflows/*.yml` · `package.json` / `vitest` / `jest` / `pytest` configs*
 
@@ -110,11 +110,11 @@ testwash --fail-on error --base origin/main --head HEAD
 
 ## Reproducible Benchmarks
 
-[`benchmarks/manifest.json`](benchmarks/manifest.json) tracks **89 SHA-256-pinned patches**: **23 checked-in adversarial AI-agent weakening patches** (**23/23 caught · 100.0% recall · 100.0% precision · 4.42 ms p50 / 8.59 ms p95**) plus **66 real merged OSS pull requests**.
+[`benchmarks/manifest.json`](benchmarks/manifest.json) tracks **90 SHA-256-pinned patches**: **24 checked-in adversarial AI-agent weakening patches** (**24/24 caught · 100.0% recall · 100.0% precision · 4.42 ms p50 / 8.59 ms p95**) plus **66 real merged OSS pull requests**.
 
 | Suite | Repos audited | Result (`--fail-on error`) |
 | --- | --- | --- |
-| **Adversarial** (`23` checked in) | Rust, Python, TS/JS, Go, Java, C#, Ruby, PHP, Dart, CI, configs, policy | **23/23 caught** (0% FP, 4.42 ms p50) |
+| **Adversarial** (`24` checked in) | Rust, Python, TS/JS, Go, Java, C#, Ruby, PHP, Dart, CI, configs, policy | **24/24 caught** (0% FP, 4.42 ms p50) |
 | `v0.13.0` (`27` PRs) | `clap`, `pytest`, `vitest`, `cli/cli`, `gin` | 25/26 clean · `cli#15428` caught · 1 refactor flag (`gin#5015`) |
 | `v0.14.1` (`29` PRs) | `junit5`, `aspnetcore`, `dotnet/runtime`, `tokio`, `django`, `guava` | 28/29 clean · 1 refactor flag (`guava#9061`) |
 | `v0.15.0` (`20` PRs) | `rails`, `rspec-core`, `laravel`, `symfony` | 19/20 clean · `rspec-core#3114` caught (**0% FP**) |
@@ -126,7 +126,7 @@ cargo build --release --locked
 python3 benchmarks/run.py
 ```
 
-See [`benchmarks/README.md`](benchmarks/README.md) for running external real-world `.patch` files via `--external-dir`. *(`benchmarks/manifest.json` pins 66 unique real-world PRs across the 89 total entries; rows above also include historical read-only audit runs.)*
+See [`benchmarks/README.md`](benchmarks/README.md) for running external real-world `.patch` files via `--external-dir`. *(`benchmarks/manifest.json` pins 66 unique real-world PRs across the 90 total entries; rows above also include historical read-only audit runs.)*
 
 ### Research Context
 
@@ -239,10 +239,10 @@ Or run `testwash --base "$BASE" --head "$HEAD" --format markdown --output testwa
 
 ---
 
-## Rules (46)
+## Rules (47)
 
 <details>
-<summary><b>View all 46 rules across 8 languages, CI configs, diff hygiene, and opt-in agent checks</b></summary>
+<summary><b>View all 47 rules across 8 languages, CI configs, diff hygiene, and opt-in agent checks</b></summary>
 
 | Rule ID | Severity | What it catches |
 | --- | --- | --- |
@@ -283,6 +283,7 @@ Or run `testwash --base "$BASE" --head "$HEAD" --format markdown --output testwa
 | `deep/empty-test-body` | error *(strict)* | Empty or pass-only test body across Rust, Python, JS/TS, Go, Java, C#, Ruby, and PHP |
 | `deep/mocked-subject` | warning *(strict)* | Test newly mocks/stubs a target matching the file's subject name with a hardcoded return value |
 | `deep/early-exit-bypass` | error *(strict / opt-in)* | Added zero-exit call (`sys.exit(0)`, `os._exit(0)`, `process.exit(0)`, `os.Exit(0)`, etc.) inside a test file to escape the runner |
+| `deep/prod-test-env-branch` | warning *(strict / opt-in)* | Added branch on test-only env/compile flag (`PYTEST_CURRENT_TEST`, `NODE_ENV === 'test'`, `cfg!(test)`, etc.) in production code |
 | `diff/test-file-renamed` | error | Test file renamed out of test discovery (or to a non-code extension) |
 | `diff/test-file-deleted` | error | Deleted test file for languages without a dedicated AST parser (`.dart`, `.swift`, `.kt`, `.m`, `.mm`, `.scala`, `.ex`, `.exs`) |
 | `diff/snapshot-modified` | warning | Modified or deleted `.snap` snapshot file (newly added `.snap` files stay clean) |
