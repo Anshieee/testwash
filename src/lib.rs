@@ -3,6 +3,7 @@ pub mod baseline;
 pub mod config;
 pub mod demo;
 pub mod diff;
+pub mod mcp;
 pub mod model;
 pub mod output;
 pub mod policy_diff;

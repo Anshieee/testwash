@@ -199,6 +199,10 @@ struct Cli {
     /// Print a single stderr summary line with scan statistics
     #[arg(long)]
     stats: bool,
+
+    /// Run as a zero-dependency stdio MCP server (JSON-RPC 2.0)
+    #[arg(long)]
+    mcp: bool,
 }
 
 fn load_and_merge_config(cli: &Cli) -> Result<Config> {
@@ -489,6 +493,11 @@ fn write_atomic(path: &Path, content: &str) -> Result<()> {
 
 fn run() -> Result<u8> {
     let cli = Cli::parse();
+
+    if cli.mcp {
+        testwash::mcp::run_stdio()?;
+        return Ok(0);
+    }
 
     if cli.print_default_config {
         print!("{DEFAULT_CONFIG_TEMPLATE}");
