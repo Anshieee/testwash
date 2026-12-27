@@ -243,6 +243,12 @@ pub const RULES: &[RuleMeta] = &[
         default_severity: Severity::Warning,
     },
     RuleMeta {
+        id: "deep/operator-overload-in-test",
+        name: "DeepOperatorOverloadInTest",
+        short_description: "Opt-in: added equality/truthiness override (__eq__, __ne__, __bool__, valueOf) inside a test file",
+        default_severity: Severity::Warning,
+    },
+    RuleMeta {
         id: "diff/test-file-renamed",
         name: "TestFileRenamed",
         short_description: "Test file was renamed to a non-test path, dropping it from test discovery",

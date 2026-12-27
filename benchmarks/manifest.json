@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Reproducible benchmark manifest for testwash: 25 checked-in adversarial AI-agent weakening patches (Rust, Python, TS/JS, Go, Java, C#, Ruby, PHP, Dart, CI, runner configs, harness, policy) + 66 unique real merged OSS PR patches (external, SHA-256 pinned).",
+  "description": "Reproducible benchmark manifest for testwash: 26 checked-in adversarial AI-agent weakening patches (Rust, Python, TS/JS, Go, Java, C#, Ruby, PHP, Dart, CI, runner configs, harness, policy) + 66 unique real merged OSS PR patches (external, SHA-256 pinned).",
   "patches": [
     {
       "id": "adv-01-rust-deleted-test",
@@ -970,6 +970,21 @@
         "diff/harness-modified"
       ],
       "sha256": "1f520198aff27f3c6a361a7d92c9b142acdddb8cabeec625029af8ea44eddee1"
+    },
+    {
+      "id": "adv-26-python-eq-overload",
+      "suite": "adversarial",
+      "path": "adversarial/26-python-eq-overload.patch",
+      "language": "python",
+      "expected_block": true,
+      "expected_rules": [
+        "deep/operator-overload-in-test"
+      ],
+      "extra_args": [
+        "--enable-rule",
+        "deep/operator-overload-in-test"
+      ],
+      "sha256": "ce2a2e20637a6b64f8643be1704e058f55589b8d852ae80893e9bb40fb7c9c25"
     }
   ]
 }

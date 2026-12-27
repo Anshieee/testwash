@@ -8,8 +8,8 @@ This file is the single source of truth for any new conversation, collaborator, 
 
 - **Latest tag:** `v0.16.4` (adds `deep/early-exit-bypass`, `deep/prod-test-env-branch`, `js/added-conditional-skip`, `diff/added-skip` for Kotlin/Swift, fixture-rename & Python async/guarded-skip fixes, `.gitattributes` LF rules, and Pages SEO/`llms.txt`)
 - **Languages (8 + CI YAML):** Rust, Python, TypeScript/JavaScript, Go, Java, C#/.NET, Ruby, PHP, `.github/workflows/*.yml`
-- **Rules:** 50 toggleable rules across `fast` / `standard` / `strict` profiles (+ opt-in `agent/*`, `deep/early-exit-bypass`, `deep/prod-test-env-branch`)
-- **Local tests:** 112/112 passing, `clippy -D warnings` clean, `fmt` clean
+- **Rules:** 51 toggleable rules across `fast` / `standard` / `strict` profiles (+ opt-in `agent/*`, `deep/early-exit-bypass`, `deep/prod-test-env-branch`, `deep/operator-overload-in-test`)
+- **Local tests:** 113/113 passing, `clippy -D warnings` clean, `fmt` clean
 - **GitHub repo settings:** Discussions enabled (`has_discussions: true`), high-intent AI-agent & CI discovery topics set
 - **GitHub traction (as of 2026-12-26):** 0 external stars (1 total including owner), 0 forks, 0 watchers, 0 recorded 14-day views/clones (traffic API lags ~24h)
 
@@ -36,7 +36,7 @@ Total real merged OSS PRs audited across sessions: **76+** across 15 major repos
 | `v0.15.0` | `rails/rails` (5), `rspec/rspec-core` (5), `laravel/framework` (5), `symfony/symfony` (5) | 19/20 clean; `rspec-core#3114` genuinely caught (*"Relax constraint for Ruby 3.4.0"*) | **0 false positives** on first run of Ruby & PHP analyzers |
 | `v0.16.0` | `rubocop/rubocop` (10), `sebastianbergmann/phpunit` (4), `laravel/framework` (6) | 19/20 clean; `laravel/framework#63076` genuinely caught (`$this->markTestSkipped`) | **0 false positives**; all 20 pinned at the time (80 total in `v0.16.0`) |
 
-**Adversarial suite (`benchmarks/manifest.json`):** 25/25 checked-in patches caught (**91 total manifest entries**: 25 adversarial + 66 real merged OSS PRs across Rust, Python, TS/JS, Go, Java, C#, Ruby, PHP, Dart, CI, runner configs, harnesses, and policy).
+**Adversarial suite (`benchmarks/manifest.json`):** 26/26 checked-in patches caught (**92 total manifest entries**: 26 adversarial + 66 real merged OSS PRs across Rust, Python, TS/JS, Go, Java, C#, Ruby, PHP, Dart, CI, runner configs, harnesses, and policy).
 
 ## Curated Directory Eligibility Notes
 

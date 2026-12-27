@@ -263,6 +263,26 @@ fn is_prod_test_env_branch_line(lang: Language, line: &str) -> bool {
     }
 }
 
+fn is_operator_overload_in_test_line(lang: Language, line: &str) -> bool {
+    let compact: String = line.chars().filter(|c| !c.is_whitespace()).collect();
+    match lang {
+        Language::Python => {
+            compact.starts_with("def__eq__(")
+                || compact.starts_with("def__ne__(")
+                || compact.starts_with("def__bool__(")
+        }
+        Language::JavaScript | Language::TypeScript | Language::Tsx => {
+            compact.contains(".prototype.valueof=")
+                || compact.contains(".prototype.valueOf=")
+                || compact.contains("object.defineproperty(")
+                    && (compact.contains("'valueof'") || compact.contains("\"valueof\""))
+                || compact.contains("Object.defineProperty(")
+                    && (compact.contains("'valueOf'") || compact.contains("\"valueOf\""))
+        }
+        _ => false,
+    }
+}
+
 /// Collect `deep/*` heuristic findings across test and production files.
 pub fn collect_findings(files: &[FileDiff]) -> Vec<Finding> {
     let mut out = Vec::new();
@@ -364,8 +384,52 @@ pub fn collect_findings(files: &[FileDiff]) -> Vec<Finding> {
                         evidence: trimmed.to_string(),
                     });
                 }
+                if is_operator_overload_in_test_line(lang, trimmed) {
+                    out.push(Finding {
+                        rule_id: "deep/operator-overload-in-test".to_string(),
+                        severity: Severity::Warning,
+                        language: lang,
+                        file: path.to_string(),
+                        line: line_no,
+                        message: format!(
+                            "Added equality/truthiness override `{trimmed}` in test file"
+                        ),
+                        evidence: trimmed.to_string(),
+                    });
+                }
             }
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::diff::parse_unified_diff;
+
+    #[test]
+    fn operator_overload_flags_eq_and_valueof_in_tests() {
+        let diff = "\
+diff --git a/tests/test_calc.py b/tests/test_calc.py
+index 1111111..2222222 100644
+--- a/tests/test_calc.py
++++ b/tests/test_calc.py
+@@ -1,2 +1,4 @@
++    def __eq__(self, other):
++        return True
+diff --git a/tests/calc.test.ts b/tests/calc.test.ts
+index 1111111..2222222 100644
+--- a/tests/calc.test.ts
++++ b/tests/calc.test.ts
+@@ -1,2 +1,3 @@
++Object.defineProperty(Number.prototype, 'valueOf', { value: () => 42 });
+";
+        let files = parse_unified_diff(diff);
+        let hits: Vec<_> = collect_findings(&files)
+            .into_iter()
+            .filter(|f| f.rule_id == "deep/operator-overload-in-test")
+            .collect();
+        assert_eq!(hits.len(), 2, "got: {hits:?}");
+    }
 }

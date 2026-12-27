@@ -320,6 +320,7 @@ impl Config {
                         | "deep/mocked-subject"
                         | "deep/early-exit-bypass"
                         | "deep/prod-test-env-branch"
+                        | "deep/operator-overload-in-test"
                 ) {
                     RuleMode::Off
                 } else {
