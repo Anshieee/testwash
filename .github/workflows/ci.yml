@@ -48,6 +48,32 @@ jobs:
       - name: Verify report preview SVG is up to date
         run: python3 scripts/gen_report_preview.py --check
 
+  dogfood:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Run testwash on PR diff (strict error gate)
+        run: |
+          cargo run --locked -- --base "${{ github.event.pull_request.base.sha }}" --head "${{ github.event.pull_request.head.sha }}" --fail-on error --format sarif --output testwash-pr.sarif --receipt testwash-receipt.json
+
+      - name: Upload SARIF to Code Scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: testwash-pr.sarif
+
   test:
     timeout-minutes: 10
     strategy:

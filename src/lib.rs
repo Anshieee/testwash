@@ -91,8 +91,20 @@ fn is_tautology_line(content: &str) -> bool {
             .unwrap_or(head)
             .trim();
         let hc = head_unparen.replace(' ', "");
-        if matches!(hc.as_str(), "True" | "1==1" | "0==0" | "True==True") {
+        if matches!(hc.as_str(), "True" | "1==1" | "0==0" | "True==True")
+            || head_unparen.ends_with(" or True")
+            || head_unparen.contains(" or True ")
+        {
             return true;
+        }
+        if let Some((lhs, rhs)) = head_unparen.split_once("==") {
+            if !rhs.contains('=') {
+                let l = lhs.trim();
+                let r = rhs.trim();
+                if !l.is_empty() && l == r {
+                    return true;
+                }
+            }
         }
     }
     matches!(
@@ -115,6 +127,20 @@ fn is_tautology_line(content: &str) -> bool {
             | "Assert.Equal(1,1)"
             | "Assert.IsTrue(true)"
     ) || {
+        // JS/TS self-equality: `expect(x).toBe(x)` / `.toEqual(x)` / `.toStrictEqual(x)`
+        if let Some(rest) = t.strip_prefix("expect(") {
+            for matcher in [").toBe(", ").toEqual(", ").toStrictEqual("] {
+                if let Some((lhs, rhs_full)) = rest.split_once(matcher) {
+                    if let Some(rhs) = rhs_full.strip_suffix(')') {
+                        let l = lhs.trim();
+                        let r = rhs.trim();
+                        if !l.is_empty() && l == r {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
         // Check self-comparison like `assert_eq!(x, x)` or JS `assert.equal(1, 1)`
         let pair_inner = t
             .strip_prefix("assert_eq!(")
@@ -200,9 +226,14 @@ fn is_empty_test_body_line(
             }
             false
         }
-        Language::Java | Language::CSharp | Language::Ruby | Language::Php | Language::Yaml => {
-            false
+        Language::Java | Language::CSharp | Language::Php => {
+            (t.ends_with("{}") || t.ends_with("{ }"))
+                && (t.contains("void ") || t.contains("Task ") || t.contains("function test"))
         }
+        Language::Ruby => {
+            t.starts_with("def test_") && (t.ends_with("; end") || matches!(next_sig, Some("end")))
+        }
+        Language::Yaml => false,
     }
 }
 
@@ -433,7 +464,8 @@ pub fn analyze_diff_with_config_and_baseline(
             let suppressible = !matches!(
                 f.rule_id.as_str(),
                 "diff/policy-modified" | "diff/policy-weakened" | "diff/line-truncated"
-            );
+            ) && !(config.active_profile() == crate::config::Profile::Strict
+                && f.rule_id == "ci/workflow-weakened");
             if suppressible
                 && !inline_allows.is_empty()
                 && inline_allows.contains(&(f.file.clone(), f.line))

@@ -1,0 +1,27 @@
+name: Codex PR Review (Opt-In)
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  codex-review:
+    if: github.event.pull_request.head.repo.full_name == github.repository && secrets.OPENAI_API_KEY != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Codex automated review
+        uses: openai/codex-action@v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          prompt: |
+            Review this PR diff following AGENTS.md. Flag any weakened tests,
+            skipped tests, policy tampering, false positives, or missing tests.

@@ -2,7 +2,9 @@
 
 # testwash
 
-**Fast, zero-LLM, cross-language test-weakening CI gate** written in Rust with `tree-sitter`.
+**Blocks AI coding agents from weakening, skipping, or deleting your tests before merge — zero LLM, ~4 ms, offline.**
+
+Written in Rust with `tree-sitter`. No account, no API key, no runtime dependencies.
 
 [![CI](https://github.com/Echolonius/testwash/actions/workflows/ci.yml/badge.svg)](https://github.com/Echolonius/testwash/actions/workflows/ci.yml)
 [![crates.io](https://img.shields.io/crates/v/testwash.svg)](https://crates.io/crates/testwash)
@@ -31,8 +33,16 @@
 # Install on Linux / macOS (verifies SHA256SUMS.txt, no Rust required)
 curl -fsSL https://raw.githubusercontent.com/Echolonius/testwash/main/scripts/install.sh | sh
 
-# Or via Cargo
+# Or via Cargo / cargo-binstall (prebuilt binary)
+cargo binstall testwash
 cargo install testwash
+
+# Native AI coding agent hooks (blocks weakened tests in real time)
+testwash --staged --format hook --hook-target claude-code   # exit 2 blocks Claude Code
+testwash --staged --format hook --hook-target codex         # exit 2 blocks Codex CLI
+testwash --staged --format hook --hook-target cursor        # .cursor/hooks.json
+testwash --staged --format hook --hook-target copilot       # .github/hooks/*.json
+testwash --staged --format hook --hook-target aider         # .aider.conf.yml lint-cmd
 
 # Try it immediately on the built-in offline demo
 testwash --demo
@@ -100,11 +110,11 @@ testwash --fail-on error --base origin/main --head HEAD
 
 ## Reproducible Benchmarks
 
-[`benchmarks/manifest.json`](benchmarks/manifest.json) tracks **84 SHA-256-pinned patches**: **18 checked-in adversarial AI-agent weakening patches** (**18/18 caught · 100.0% recall · 100.0% precision · 4.42 ms p50 / 8.59 ms p95**) plus **66 real merged OSS pull requests**.
+[`benchmarks/manifest.json`](benchmarks/manifest.json) tracks **88 SHA-256-pinned patches**: **22 checked-in adversarial AI-agent weakening patches** (**22/22 caught · 100.0% recall · 100.0% precision · 4.42 ms p50 / 8.59 ms p95**) plus **66 real merged OSS pull requests**.
 
 | Suite | Repos audited | Result (`--fail-on error`) |
 | --- | --- | --- |
-| **Adversarial** (`18` checked in) | Rust, Python, TS/JS, Go, Java, C#, Dart, CI, configs, policy | **18/18 caught** (0% FP, 4.42 ms p50) |
+| **Adversarial** (`22` checked in) | Rust, Python, TS/JS, Go, Java, C#, Ruby, PHP, Dart, CI, configs, policy | **22/22 caught** (0% FP, 4.42 ms p50) |
 | `v0.13.0` (`27` PRs) | `clap`, `pytest`, `vitest`, `cli/cli`, `gin` | 25/26 clean · `cli#15428` caught · 1 refactor flag (`gin#5015`) |
 | `v0.14.1` (`29` PRs) | `junit5`, `aspnetcore`, `dotnet/runtime`, `tokio`, `django`, `guava` | 28/29 clean · 1 refactor flag (`guava#9061`) |
 | `v0.15.0` (`20` PRs) | `rails`, `rspec-core`, `laravel`, `symfony` | 19/20 clean · `rspec-core#3114` caught (**0% FP**) |

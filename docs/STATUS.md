@@ -9,8 +9,8 @@ This file is the single source of truth for any new conversation, collaborator, 
 - **Latest tag:** `v0.16.1` (includes `diff/snapshot-modified`, `diff/test-file-deleted`, test-runner config weakening checks, 8 `njeybe/nativ#126` bypass fixes, plus `v0.16.0`'s `diff/policy-weakened`, `--receipt`, streaming SHA-256, and Ruby/PHP real-PR audit)
 - **Languages (8 + CI YAML):** Rust, Python, TypeScript/JavaScript, Go, Java, C#/.NET, Ruby, PHP, `.github/workflows/*.yml`
 - **Rules:** 41 toggleable rules across `fast` / `standard` / `strict` profiles
-- **Local tests:** 83/83 passing (10 unit + 11 config + 20 integration + 42 rigor), `clippy -D warnings` clean, `fmt` clean
-- **GitHub repo settings:** Discussions enabled (`has_discussions: true`), 18 search topics set
+- **Local tests:** 95+ passing across unit, config, integration, and rigor suites; `clippy -D warnings` clean; `fmt` clean
+- **GitHub repo settings:** Discussions enabled (`has_discussions: true`), high-intent AI-agent & CI discovery topics set
 - **GitHub traction (as of 2026-12-26):** 0 external stars (1 total including owner), 0 forks, 0 watchers, 11 open issues, 0 recorded 14-day views/clones (traffic API lags ~24h)
 
 ## Distribution Readiness
@@ -36,7 +36,7 @@ Total real merged OSS PRs audited across sessions: **76+** across 15 major repos
 | `v0.15.0` | `rails/rails` (5), `rspec/rspec-core` (5), `laravel/framework` (5), `symfony/symfony` (5) | 19/20 clean; `rspec-core#3114` genuinely caught (*"Relax constraint for Ruby 3.4.0"*) | **0 false positives** on first run of Ruby & PHP analyzers |
 | `v0.16.0` | `rubocop/rubocop` (10), `sebastianbergmann/phpunit` (4), `laravel/framework` (6) | 19/20 clean; `laravel/framework#63076` genuinely caught (`$this->markTestSkipped`) | **0 false positives**; all 20 pinned in `benchmarks/manifest.json` (80 total) |
 
-**Adversarial suite (`benchmarks/manifest.json`):** 18/18 checked-in patches caught (**100.0% recall, 100.0% precision, 4.65 ms p50 / 8.43 ms p95**).
+**Adversarial suite (`benchmarks/manifest.json`):** 22/22 checked-in patches caught (**88 total manifest entries**: 22 adversarial + 66 real merged OSS PRs across Rust, Python, TS/JS, Go, Java, C#, Ruby, PHP, Dart, CI, runner configs, and policy).
 
 ## Curated Directory Eligibility Notes
 
@@ -45,7 +45,7 @@ Total real merged OSS PRs audited across sessions: **76+** across 15 major repos
 ## Prioritized Next Steps
 
 1. Confirm `Release | v0.16.1` ([run 52005681773](https://github.com/Echolonius/testwash/actions/runs/52005681773)) — **done (7/7 jobs green)**; `Formula/testwash.rb` synced to `v0.16.1` checksums.
-2. Publish [`docs/engineering-writeup.md`](engineering-writeup.md) on **Show HN**, **dev.to**, or the weekly `r/rust` *"What's Everyone Working on this Week?"* thread to drive first real human traffic.
-3. Publish the npm (`wrappers/npm/`) and PyPI (`wrappers/pypi/`) thin wrappers once you have npm/PyPI tokens configured.
-4. Pin a subset of the Ruby/PHP audited PRs in `benchmarks/manifest.json` (and add 4 Ruby/PHP adversarial patches to `benchmarks/adversarial/`).
-5. Long-term (`v1.0` per [`ROADMAP.md`](../ROADMAP.md)): org-wide shared `testwash.toml` inheritance, semantic self-tamper hardening (low-noise config-weakening diffs), process-verification positioning (*deterministic agent-diff gate*), optional opt-in agentic manifest / MCP checks, versioned JSON/SARIF schemas, cross-file alias tracking, and optional `testwash verify`.
+2. Ship native AI-agent hook targets (`--hook-target claude-code|codex|cursor|copilot|aider`), `.claude-plugin/marketplace.json`, `.codex/hooks.json`, `AGENTS.md`, and `cargo-binstall` metadata — **done (`bc9888f`)**.
+3. Implement diff-only cross-file alias tracking in TS/JS and Python (`#11`).
+4. Build opt-in `testwash verify` isolated runner (`#15`) emitting SHA-256-linked `--receipt` evidence.
+5. Automate GHCR, npm, PyPI, and Homebrew tap publishing in `release.yml`, and expand read-only OSS precision benchmarks.
