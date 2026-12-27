@@ -1,0 +1,3 @@
+# Keep patch files strictly LF so SHA-256 checksums in benchmarks/manifest.json
+# match identically across Windows, macOS, and Linux.
+*.patch text eol=lf

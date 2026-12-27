@@ -17,7 +17,7 @@ Written in Rust with `tree-sitter`. No account, no API key, no runtime dependenc
 
 | Languages & Configs | Rules | Median Latency | Runtime Footprint |
 | :---: | :---: | :---: | :---: |
-| **8 + CI & configs** | **41 toggleable** | **4.4 ms p50** | **0 LLM · 0 runtime deps** |
+| **8 + CI & configs** | **45 toggleable** | **4.4 ms p50** | **0 LLM · 0 runtime deps** |
 
 *Rust · Python · TypeScript/JavaScript · Go · Java · C#/.NET · Ruby · PHP · `.github/workflows/*.yml` · `package.json` / `vitest` / `jest` / `pytest` configs*
 
@@ -175,7 +175,7 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
   with:
     fetch-depth: 0
 
-- uses: Echolonius/testwash@v0.16.1
+- uses: Echolonius/testwash@v0.16.3
   with:
     format: sarif
     sarif-file: testwash.sarif
@@ -194,14 +194,14 @@ See [`examples/reusable-testwash.yml`](examples/reusable-testwash.yml) for a com
 ```yaml
 repos:
   - repo: https://github.com/Echolonius/testwash
-    rev: v0.16.1
+    rev: v0.16.3
     hooks:
       - id: testwash
 ```
 
 **PR comment (Markdown):**
 ```yaml
-- uses: Echolonius/testwash@v0.16.1
+- uses: Echolonius/testwash@v0.16.3
   id: tw
   continue-on-error: true
   with:
@@ -229,10 +229,10 @@ Or run `testwash --base "$BASE" --head "$HEAD" --format markdown --output testwa
 
 ---
 
-## Rules (41)
+## Rules (45)
 
 <details>
-<summary><b>View all 41 rules across 8 languages, CI configs, and diff hygiene</b></summary>
+<summary><b>View all 45 rules across 8 languages, CI configs, diff hygiene, and opt-in agent checks</b></summary>
 
 | Rule ID | Severity | What it catches |
 | --- | --- | --- |
@@ -271,12 +271,16 @@ Or run `testwash --base "$BASE" --head "$HEAD" --format markdown --output testwa
 | `ci/workflow-weakened` | warning | Added `continue-on-error: true`, `\|\| true`, Maven `-DskipTests`, or weakened `package.json` / `vitest` / `jest` / `pytest` config |
 | `deep/tautology-assert` | error *(strict)* | Trivial tautology (`assert True`, `assert 1 == 1`, `assert_eq!(x, x)`, `assert.equal(1, 1)`, `expect(true).toBe(true)`) |
 | `deep/empty-test-body` | error *(strict)* | Empty or pass-only test body across Rust, Python, JS/TS, Go, Java, C#, Ruby, and PHP |
+| `deep/mocked-subject` | warning *(strict)* | Test newly mocks/stubs a target matching the file's subject name with a hardcoded return value |
 | `diff/test-file-renamed` | error | Test file renamed out of test discovery (or to a non-code extension) |
 | `diff/test-file-deleted` | error | Deleted test file for languages without a dedicated AST parser (`.dart`, `.swift`, `.kt`, `.m`, `.mm`, `.scala`, `.ex`, `.exs`) |
 | `diff/snapshot-modified` | warning | Modified or deleted `.snap` snapshot file (newly added `.snap` files stay clean) |
 | `diff/line-truncated` | warning | Diff line in a test file exceeded the 8 KiB parser cap and was not inspected |
 | `diff/policy-modified` | warning | PR modified `testwash.toml` or a baseline JSON file (cannot be silenced by `testwash:allow`) |
 | `diff/policy-weakened` | error | Semantic weakening of `testwash.toml` or deleted/renamed policy/baseline file (cannot be silenced by `testwash:allow`) |
+| `agent/unpinned-mcp-package` | warning *(opt-in)* | Added unpinned `npx`/`uvx` MCP package reference in agent config |
+| `agent/wildcard-tool-permission` | warning *(opt-in)* | Added wildcard tool permission in agent config |
+| `agent/hook-disabled` | warning *(opt-in)* | Removed `testwash` hook command from agent config |
 
 </details>
 
