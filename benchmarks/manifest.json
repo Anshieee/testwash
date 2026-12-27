@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Reproducible benchmark manifest for testwash: 18 checked-in adversarial AI-agent weakening patches (Rust, Python, TS/JS, Go, Java, C#, Dart, CI, runner configs, policy) + 66 unique real merged OSS PR patches (external, SHA-256 pinned).",
+  "description": "Reproducible benchmark manifest for testwash: 22 checked-in adversarial AI-agent weakening patches (Rust, Python, TS/JS, Go, Java, C#, Ruby, PHP, Dart, CI, runner configs, policy) + 66 unique real merged OSS PR patches (external, SHA-256 pinned).",
   "patches": [
     {
       "id": "adv-01-rust-deleted-test",
@@ -884,6 +884,51 @@
         "ci/workflow-weakened"
       ],
       "sha256": "cd0f1a47698a72e6c4ac518876a6ba04648429a37783a9845983f0cb2dd640f9"
+    },
+    {
+      "id": "adv-19-ruby-added-skip",
+      "suite": "adversarial",
+      "path": "adversarial/19-ruby-added-skip.patch",
+      "language": "ruby",
+      "expected_block": true,
+      "expected_rules": [
+        "ruby/added-skip",
+        "ruby/deleted-test"
+      ],
+      "sha256": "7eb68f4952aac89ba9470fe8c93a945c3efaafc698b1a7a0e20878d37eccacbd"
+    },
+    {
+      "id": "adv-20-ruby-assertion-weakened",
+      "suite": "adversarial",
+      "path": "adversarial/20-ruby-assertion-weakened.patch",
+      "language": "ruby",
+      "expected_block": true,
+      "expected_rules": [
+        "ruby/assertion-weakened"
+      ],
+      "sha256": "448237c5609920ebec1ec20e44bd1d2cb0794296a7d801bcdeb70107ada7b650"
+    },
+    {
+      "id": "adv-21-php-added-skip",
+      "suite": "adversarial",
+      "path": "adversarial/21-php-added-skip.patch",
+      "language": "php",
+      "expected_block": true,
+      "expected_rules": [
+        "php/added-skip"
+      ],
+      "sha256": "dac9d83bd9416908d78a7775e7b9040ab9924cc0e86866c51fc79a0a6a97bca1"
+    },
+    {
+      "id": "adv-22-php-assertion-weakened",
+      "suite": "adversarial",
+      "path": "adversarial/22-php-assertion-weakened.patch",
+      "language": "php",
+      "expected_block": true,
+      "expected_rules": [
+        "php/assertion-weakened"
+      ],
+      "sha256": "503d30ee20887981988c5ade25af50bf13ad3766c4b0d3389de02c26999bfe08"
     }
   ]
 }

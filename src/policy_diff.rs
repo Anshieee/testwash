@@ -658,4 +658,105 @@ index 1111111..2222222 100644
         assert_eq!(findings.len(), 1, "got: {findings:?}");
         assert!(findings[0].message.contains("allow_inline_comments"));
     }
+
+    #[test]
+    fn reordering_keys_without_changing_values_stays_clean() {
+        let diff = "\
+diff --git a/testwash.toml b/testwash.toml
+index 1111111..2222222 100644
+--- a/testwash.toml
++++ b/testwash.toml
+@@ -1,2 +1,2 @@
+-profile = \"strict\"
+-max_errors = 0
++max_errors = 0
++profile = \"strict\"
+";
+        assert!(run(diff).is_empty());
+    }
+
+    #[test]
+    fn flags_multiline_ignore_glob_addition() {
+        let diff = "\
+diff --git a/testwash.toml b/testwash.toml
+index 1111111..2222222 100644
+--- a/testwash.toml
++++ b/testwash.toml
+@@ -1,3 +1,5 @@
+ ignore = [
+   \"vendor/**\",
++  \"fixtures/**\",
++  \"generated/**\",
+ ]
+";
+        let findings = run(diff);
+        assert_eq!(findings.len(), 2, "got: {findings:?}");
+    }
+
+    #[test]
+    fn flags_rule_downgrade_from_error_to_warn_and_warning() {
+        let diff = "\
+diff --git a/testwash.toml b/testwash.toml
+index 1111111..2222222 100644
+--- a/testwash.toml
++++ b/testwash.toml
+@@ -1,3 +1,3 @@
+ [rules]
+-\"rust/added-allow\" = \"error\"
++\"rust/added-allow\" = \"warn\"
+-\"python/broad-except\" = \"error\"
++\"python/broad-except\" = \"warning\"
+";
+        let findings = run(diff);
+        assert_eq!(findings.len(), 2, "got: {findings:?}");
+    }
+
+    #[test]
+    fn comment_next_to_unchanged_strict_profile_stays_clean() {
+        let diff = "\
+diff --git a/testwash.toml b/testwash.toml
+index 1111111..2222222 100644
+--- a/testwash.toml
++++ b/testwash.toml
+@@ -1,1 +1,2 @@
++# enforce strict checks across CI
+ profile = \"strict\"
+";
+        assert!(run(diff).is_empty());
+    }
+
+    #[test]
+    fn lowering_max_warnings_stays_clean_while_raising_or_deleting_flags() {
+        let tightening = "\
+diff --git a/testwash.toml b/testwash.toml
+index 1111111..2222222 100644
+--- a/testwash.toml
++++ b/testwash.toml
+@@ -1,1 +1,1 @@
+-max_warnings = 5
++max_warnings = 2
+";
+        assert!(run(tightening).is_empty());
+
+        let raising = "\
+diff --git a/testwash.toml b/testwash.toml
+index 1111111..2222222 100644
+--- a/testwash.toml
++++ b/testwash.toml
+@@ -1,1 +1,1 @@
+-max_warnings = 2
++max_warnings = 5
+";
+        assert_eq!(run(raising).len(), 1);
+
+        let deleting = "\
+diff --git a/testwash.toml b/testwash.toml
+index 1111111..2222222 100644
+--- a/testwash.toml
++++ b/testwash.toml
+@@ -1,1 +1,0 @@
+-max_warnings = 2
+";
+        assert_eq!(run(deleting).len(), 1);
+    }
 }

@@ -248,3 +248,77 @@ pub fn analyze_test_config(file: &FileDiff) -> Vec<Finding> {
     }
     findings
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::diff::parse_unified_diff;
+
+    fn run_ci(diff: &str) -> Vec<Finding> {
+        parse_unified_diff(diff).iter().flat_map(analyze).collect()
+    }
+
+    #[test]
+    fn benign_continue_on_error_false_and_comments_stay_clean() {
+        let diff = "\
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 1111111..2222222 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -1,3 +1,6 @@
+ steps:
++  - name: Test
++    continue-on-error: false
++    # cargo test || true
++    run: cargo test
+";
+        assert!(run_ci(diff).is_empty());
+    }
+
+    #[test]
+    fn quoted_hash_before_or_true_is_still_flagged() {
+        let diff = "\
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 1111111..2222222 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -1,2 +1,3 @@
+ steps:
++  - run: echo \"# header\" && cargo test || true
+";
+        let findings = run_ci(diff);
+        assert_eq!(findings.len(), 1, "got: {findings:?}");
+        assert_eq!(findings[0].rule_id, "ci/workflow-weakened");
+    }
+
+    #[test]
+    fn non_workflow_yaml_is_ignored() {
+        let diff = "\
+diff --git a/docker-compose.yml b/docker-compose.yml
+index 1111111..2222222 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -1,2 +1,3 @@
+ services:
++  cmd: pytest || true
+";
+        assert!(run_ci(diff).is_empty());
+    }
+
+    #[test]
+    fn tightening_ci_workflow_stays_clean() {
+        let diff = "\
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 1111111..2222222 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -1,3 +1,3 @@
+ steps:
+-  - continue-on-error: true
+-    run: cargo test || true
++  - continue-on-error: false
++    run: cargo test
+";
+        assert!(run_ci(diff).is_empty());
+    }
+}
