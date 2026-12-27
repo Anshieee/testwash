@@ -1,3 +1,4 @@
+mod aliases;
 pub mod ci;
 mod csharp;
 mod go;
@@ -183,6 +184,8 @@ pub fn analyze_files(files: &[FileDiff]) -> Result<Vec<Finding>> {
             });
         }
     }
+
+    findings.extend(aliases::analyze_cross_file_aliases(files, &findings));
 
     Ok(findings)
 }
