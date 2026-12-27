@@ -15,6 +15,8 @@ Written in Rust with `tree-sitter`. No account, no API key, no runtime dependenc
 
 `testwash` scans a `git diff` (file, stdin, `--staged`, or `--base`/`--head`) and catches deleted tests, newly skipped tests, lint/type suppressions, swallowed errors, loosened tolerances, weakened assertions, weakened runner configs, and policy self-tampering — using real AST parsing so string literals, docstrings, comments, and moved/reformatted tests don't trigger false positives.
 
+> **Scope & non-goal:** `testwash` is a fast, deterministic guardrail against accidental and AI-agent test shortcuts — not a sandbox or formal verifier against a determined adversary. Pair it with isolated CI execution and branch protection for high-assurance repos.
+
 | Languages & Configs | Rules | Median Latency | Runtime Footprint |
 | :---: | :---: | :---: | :---: |
 | **8 + CI & configs** | **51 toggleable** | **4.4 ms p50** | **0 LLM · 0 runtime deps** |
@@ -185,7 +187,7 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
   with:
     fetch-depth: 0
 
-- uses: Echolonius/testwash@v0.16.4
+- uses: Echolonius/testwash@v0.17.0
   with:
     format: sarif
     sarif-file: testwash.sarif
@@ -204,14 +206,14 @@ See [`examples/reusable-testwash.yml`](examples/reusable-testwash.yml) for a com
 ```yaml
 repos:
   - repo: https://github.com/Echolonius/testwash
-    rev: v0.16.4
+    rev: v0.17.0
     hooks:
       - id: testwash
 ```
 
 **PR comment (Markdown):**
 ```yaml
-- uses: Echolonius/testwash@v0.16.4
+- uses: Echolonius/testwash@v0.17.0
   id: tw
   continue-on-error: true
   with:

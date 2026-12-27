@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.0] - 2026-12-26
+
+### Added
+
+- **User-defined `[[custom_rules]]` in `testwash.toml` (closes #29):** plain literal/substring rules with optional `severity`, `paths` globs, and `message` — zero regex backtracking, zero new crates, zero LLM. Works for any language or custom skip registry (e.g., Django's `django_test_skips`), including under `profile = "fast"`.
+- **Shared test-harness check (`diff/harness-modified`):** flags edits, additions, or deletions to `conftest.py`, `vitest.setup.*`, `jest.setup.*`, `setupTests.*`, `spec_helper.rb`, `rails_helper.rb`, `test_helper.rb`, `testmain_test.go`, `tests/**/bootstrap.php`, and `tests/common/mod.rs` (`Warning` in `standard`, `Error` in `strict`), plus adversarial patch `25`.
+- **Opt-in operator-overloading check (`deep/operator-overload-in-test`):** catches Python `def __eq__(` / `__ne__(` / `__bool__(` and JS/TS `valueOf` overrides added in test files (`strict` / opt-in), plus adversarial patch `26`.
+- **Machine-readable rule catalog (`--list-rules --format json`):** outputs every built-in and custom rule with `id`, `name`, `default_severity`, `active`, and `description`.
+- **5 validated starter `testwash.toml` presets (`examples/configs/`):** `library`, `sdk-codegen`, `monorepo-web`, `eval-harness`, and `legacy-ratchet`.
+- **Contributor & architecture polish:** extracted `src/analyzer/deep.rs` from `src/lib.rs`, added `docs/ADDING-A-RULE.md`, added explicit scope/non-goal statement to `README.md`, added multi-commit salami-slicing and Codex non-empty stderr regression tests, and upgraded GitHub Pages (`docs/index.html`).
+
+### Fixed
+
+- **Codex `.codex/hooks.json` schema:** added the required outer `"hooks": { ... }` wrapper across `.codex/hooks.json`, `docs/HOOKS.md`, and `README.md` (with Windows `Stop` / `timeout` / non-empty stderr tips referencing `openai/codex#68409`, `#68411`, `#70575`, `#63830`).
+- **Vitest `describe.runIf`:** added `describe.runIf` parity next to `it.runIf` / `test.runIf` in `src/analyzer/js.rs`.
+
 ## [0.16.4] - 2026-12-26
 
 ### Added
