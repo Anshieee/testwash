@@ -9,7 +9,7 @@
       "name": "testwash",
       "source": "./",
       "description": "Fast, zero-LLM, cross-language gate that blocks AI coding agents from weakening, skipping, or deleting tests.",
-      "version": "0.16.2"
+      "version": "0.16.3"
     }
   ]
 }

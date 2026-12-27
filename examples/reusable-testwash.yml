@@ -16,7 +16,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: Echolonius/testwash@v0.16.2
+      - uses: Echolonius/testwash@v0.16.3
         with:
           fail-on: error
           sarif-file: testwash.sarif

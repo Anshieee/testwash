@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.16.3] - 2026-12-26
+
+### Added
+
+- **Cross-file skip alias tracking (`src/analyzer/aliases.rs`, `#11`):** diff-only Pass-0/Pass-1 tracker catching TS/JS (`export const later = it.skip`) and Python (`skip_flaky = pytest.mark.skip(...)` / helper functions) skip aliases across files in the same diff.
+- **Zero-dependency MCP stdio server (`--mcp`, `src/mcp.rs`, `server.json`):** exposes `check_diff` and `list_rules` over newline-delimited JSON-RPC 2.0 with zero new crates.
+- **Mocked-out subject detection (`deep/mocked-subject`, `#12`):** `strict` warning catching Python and JS/TS tests that mock/stub a target matching the test file's subject name with a hardcoded return value.
+- **Opt-in agent/MCP config checks (`src/analyzer/agent_config.rs`, `#14`):** `agent/unpinned-mcp-package`, `agent/wildcard-tool-permission`, and `agent/hook-disabled` (off by default across all profiles).
+- **Opt-in isolated verification tier (`--verify --allow-exec --runner`, `src/verify.rs`, `#15`):** runs tests in ephemeral `git worktree` checkouts of `base` and `head` and emits a SHA-256-linked `VerifyReceipt` (`regression_proven`).
+- **GitHub Pages homepage (`docs/index.html`) & Homebrew tap (`Echolonius/homebrew-tap`).**
+
 ## [0.16.2] - 2026-12-26
 
 ### Added
