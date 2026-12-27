@@ -678,3 +678,38 @@ pub fn analyze(file: &FileDiff, lang: Language) -> Result<FileAnalysis> {
         added_asserts: out_added_asserts,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::diff::parse_unified_diff;
+
+    #[test]
+    fn conditional_skip_distinguishes_dynamic_guards_from_static_bypasses() {
+        let diff = "\
+diff --git a/src/ide.test.ts b/src/ide.test.ts
+index 1111111..2222222 100644
+--- a/src/ide.test.ts
++++ b/src/ide.test.ts
+@@ -1,2 +1,6 @@
++it.runIf(process.getuid !== undefined)('unix only', () => {});
++test.skipIf(isWindows)('non-windows', () => {});
++it.skipIf(true)('hard skip disguised', () => {});
++it.runIf(false)('hard skip disguised 2', () => {});
+";
+        let files = parse_unified_diff(diff);
+        let res = analyze(&files[0], Language::TypeScript).unwrap();
+        let cond: Vec<_> = res
+            .findings
+            .iter()
+            .filter(|f| f.rule_id == "js/added-conditional-skip")
+            .collect();
+        let hard: Vec<_> = res
+            .findings
+            .iter()
+            .filter(|f| f.rule_id == "js/added-skip")
+            .collect();
+        assert_eq!(cond.len(), 2, "got conditional: {cond:?}");
+        assert_eq!(hard.len(), 2, "got hard: {hard:?}");
+    }
+}

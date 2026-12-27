@@ -686,7 +686,11 @@ fn cli_hook_targets_match_agent_contracts() {
             .unwrap();
         assert_eq!(out.status.code(), Some(2), "target={target}");
         assert!(out.stdout.is_empty(), "target={target}");
-        assert!(!out.stderr.is_empty(), "target={target}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            !stderr.trim().is_empty() && stderr.contains("testwash"),
+            "target={target} must emit non-empty blocking reason on stderr (codex#68411), got: {stderr:?}"
+        );
 
         let clean = Command::cargo_bin("testwash")
             .unwrap()
