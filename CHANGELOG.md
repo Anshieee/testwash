@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.16.4] - 2026-12-26
+
+### Added
+
+- **Opt-in early-exit bypass rule (`deep/early-exit-bypass`):** catches zero-exit harness-escape calls (`sys.exit(0)`, `os._exit(0)`, `process.exit(0)`, `std::process::exit(0)`, `os.Exit(0)`, `System.exit(0)`, `Environment.Exit(0)`, `exit(0)`, `die(0)`) added inside test files (`strict` / opt-in).
+- **Opt-in production test-env branch rule (`deep/prod-test-env-branch`, closes #27):** flags newly added branches on test-only flags (`PYTEST_CURRENT_TEST`, `NODE_ENV === 'test'`, `cfg!(test)`, `flag.Lookup("test.v")`) inside production source files.
+- **Conditional JS/TS skip rule (`js/added-conditional-skip`):** classifies dynamic Vitest `.skipIf(cond)` / `.runIf(cond)` guards as warnings in `standard` (errors in `strict`), while keeping static bypasses (`.skipIf(true)`, `.runIf(false)`) as unconditional `js/added-skip` errors.
+- **Kotlin & Swift skip heuristic (`diff/added-skip`, closes #28):** flags added `@Ignore`/`@Disabled` in `.kt`/`.kts` and `XCTSkip`/`withKnownIssue` in `.swift` test files.
+- **Benchmark & discoverability upgrades:** added `.gitattributes` (`*.patch text eol=lf`), `extra_args` support in `benchmarks/run.py`, adversarial patches `23` and `24` (now 24 adversarial / 90 manifest entries), SEO/OpenGraph/JSON-LD metadata, `docs/llms.txt`, `docs/sitemap.xml`, `docs/robots.txt`, and **Research Context** citations (`ImpossibleBench`, `EvilGenie`, `AdhereBench`, `CATCH`).
+
+### Fixed
+
+- **Non-code fixture renames (`src/analyzer/mod.rs`):** `diff/test-file-renamed` now requires the source path to be a code test file, fixing false positives on versioned `.json` fixture renames inside `tests/fixtures/` (found on `seqframe/seqframe#622`).
+- **Python async empty test bodies (`src/lib.rs`):** `deep/empty-test-body` now matches `async def test_*(): pass` in addition to `def test_*` (found on `openai/openai-python#4551`).
+- **Guarded `pytest.skip(...)` (`src/analyzer/python.rs`):** classifies `pytest.skip(...)` inside `if`/`except` blocks as `python/added-conditional-skip` (found on `anthropics/claude-agent-sdk-python#1659`).
+
 ## [0.16.3] - 2026-12-26
 
 ### Added

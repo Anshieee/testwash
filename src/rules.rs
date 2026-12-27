@@ -255,6 +255,12 @@ pub const RULES: &[RuleMeta] = &[
         default_severity: Severity::Error,
     },
     RuleMeta {
+        id: "diff/added-skip",
+        name: "DiffAddedSkip",
+        short_description: "Added skip annotation/call in a language without a dedicated AST analyzer (Kotlin @Ignore/@Disabled, Swift XCTSkip/withKnownIssue)",
+        default_severity: Severity::Warning,
+    },
+    RuleMeta {
         id: "diff/snapshot-modified",
         name: "SnapshotFileModified",
         short_description: "Snapshot file (.snap) was modified or deleted — review updated expectations",

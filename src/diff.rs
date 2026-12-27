@@ -182,6 +182,11 @@ fn should_skip_path(path: &str) -> bool {
     if in_build_or_dist && !is_test_path(path) {
         return true;
     }
+    let is_kt_or_swift_test = is_test_path(path)
+        && (lower.ends_with(".kt") || lower.ends_with(".kts") || lower.ends_with(".swift"));
+    if is_kt_or_swift_test {
+        return false;
+    }
     Language::from_path(path).is_none()
 }
 

@@ -17,7 +17,7 @@ Written in Rust with `tree-sitter`. No account, no API key, no runtime dependenc
 
 | Languages & Configs | Rules | Median Latency | Runtime Footprint |
 | :---: | :---: | :---: | :---: |
-| **8 + CI & configs** | **48 toggleable** | **4.4 ms p50** | **0 LLM · 0 runtime deps** |
+| **8 + CI & configs** | **49 toggleable** | **4.4 ms p50** | **0 LLM · 0 runtime deps** |
 
 *Rust · Python · TypeScript/JavaScript · Go · Java · C#/.NET · Ruby · PHP · `.github/workflows/*.yml` · `package.json` / `vitest` / `jest` / `pytest` configs*
 
@@ -185,7 +185,7 @@ testwash: 8 finding(s) (6 error(s), 2 warning(s)) across 3 file(s)
   with:
     fetch-depth: 0
 
-- uses: Echolonius/testwash@v0.16.3
+- uses: Echolonius/testwash@v0.16.4
   with:
     format: sarif
     sarif-file: testwash.sarif
@@ -204,14 +204,14 @@ See [`examples/reusable-testwash.yml`](examples/reusable-testwash.yml) for a com
 ```yaml
 repos:
   - repo: https://github.com/Echolonius/testwash
-    rev: v0.16.3
+    rev: v0.16.4
     hooks:
       - id: testwash
 ```
 
 **PR comment (Markdown):**
 ```yaml
-- uses: Echolonius/testwash@v0.16.3
+- uses: Echolonius/testwash@v0.16.4
   id: tw
   continue-on-error: true
   with:
@@ -239,10 +239,10 @@ Or run `testwash --base "$BASE" --head "$HEAD" --format markdown --output testwa
 
 ---
 
-## Rules (48)
+## Rules (49)
 
 <details>
-<summary><b>View all 48 rules across 8 languages, CI configs, diff hygiene, and opt-in agent checks</b></summary>
+<summary><b>View all 49 rules across 8 languages, CI configs, diff hygiene, and opt-in agent checks</b></summary>
 
 | Rule ID | Severity | What it catches |
 | --- | --- | --- |
@@ -287,6 +287,7 @@ Or run `testwash --base "$BASE" --head "$HEAD" --format markdown --output testwa
 | `deep/prod-test-env-branch` | warning *(strict / opt-in)* | Added branch on test-only env/compile flag (`PYTEST_CURRENT_TEST`, `NODE_ENV === 'test'`, `cfg!(test)`, etc.) in production code |
 | `diff/test-file-renamed` | error | Test file renamed out of test discovery (or to a non-code extension) |
 | `diff/test-file-deleted` | error | Deleted test file for languages without a dedicated AST parser (`.dart`, `.swift`, `.kt`, `.m`, `.mm`, `.scala`, `.ex`, `.exs`) |
+| `diff/added-skip` | warning | Added skip annotation/call in Kotlin (`.kt`/`.kts`: `@Ignore`/`@Disabled`) or Swift (`.swift`: `XCTSkip`/`withKnownIssue`) test files |
 | `diff/snapshot-modified` | warning | Modified or deleted `.snap` snapshot file (newly added `.snap` files stay clean) |
 | `diff/line-truncated` | warning | Diff line in a test file exceeded the 8 KiB parser cap and was not inspected |
 | `diff/policy-modified` | warning | PR modified `testwash.toml` or a baseline JSON file (cannot be silenced by `testwash:allow`) |

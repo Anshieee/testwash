@@ -569,6 +569,42 @@ fn collect_diff_hygiene_findings(files: &[FileDiff]) -> Vec<Finding> {
                 });
             }
         }
+        if !file.is_deleted && is_test_path(path) && Language::from_path(path).is_none() {
+            let lower = path.to_ascii_lowercase();
+            let is_kt = lower.ends_with(".kt") || lower.ends_with(".kts");
+            let is_swift = lower.ends_with(".swift");
+            if is_kt || is_swift {
+                for hunk in &file.hunks {
+                    for dl in &hunk.lines {
+                        if dl.kind != LineKind::Added {
+                            continue;
+                        }
+                        let trimmed = dl.content.trim();
+                        if trimmed.starts_with("//") || trimmed.starts_with("/*") {
+                            continue;
+                        }
+                        let matched = (is_kt
+                            && (trimmed.contains("@Ignore") || trimmed.contains("@Disabled")))
+                            || (is_swift
+                                && (trimmed.contains("XCTSkip(")
+                                    || trimmed.contains("XCTSkipIf(")
+                                    || trimmed.contains("XCTSkipUnless(")
+                                    || trimmed.contains("withKnownIssue(")));
+                        if matched {
+                            out.push(Finding {
+                                rule_id: "diff/added-skip".to_string(),
+                                severity: Severity::Warning,
+                                language: Language::Yaml,
+                                file: path.to_string(),
+                                line: dl.new_line.unwrap_or(1),
+                                message: format!("Added skip in test file `{trimmed}`"),
+                                evidence: trimmed.to_string(),
+                            });
+                        }
+                    }
+                }
+            }
+        }
         if is_test_path(path) && !file.truncated_lines.is_empty() {
             let lang = Language::from_path(path).unwrap_or(Language::Python);
             for &line in &file.truncated_lines {
@@ -784,5 +820,32 @@ index 1111111..2222222 100644
             .filter(|f| f.rule_id == "deep/prod-test-env-branch")
             .collect();
         assert_eq!(hits.len(), 3, "got: {hits:?}");
+    }
+
+    #[test]
+    fn kotlin_and_swift_skip_heuristics_flag_added_skips() {
+        let diff = "\
+diff --git a/tests/AuthTest.kt b/tests/AuthTest.kt
+index 1111111..2222222 100644
+--- a/tests/AuthTest.kt
++++ b/tests/AuthTest.kt
+@@ -1,2 +1,4 @@
++    @Ignore(\"flaky\")
++    @Test fun testLogin() {}
+diff --git a/Tests/AuthTests.swift b/Tests/AuthTests.swift
+index 1111111..2222222 100644
+--- a/Tests/AuthTests.swift
++++ b/Tests/AuthTests.swift
+@@ -1,2 +1,4 @@
++    try XCTSkip(\"needs simulator\")
++    // try XCTSkip(\"commented\")
+";
+        let report = analyze_diff(diff).unwrap();
+        let skips: Vec<_> = report
+            .findings
+            .iter()
+            .filter(|f| f.rule_id == "diff/added-skip")
+            .collect();
+        assert_eq!(skips.len(), 2, "got: {skips:?}");
     }
 }

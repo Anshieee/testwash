@@ -338,6 +338,7 @@ impl Config {
                         | "deep/tautology-assert"
                         | "deep/empty-test-body"
                         | "deep/early-exit-bypass"
+                        | "diff/added-skip"
                 ) {
                     RuleMode::Error
                 } else {

@@ -6,12 +6,12 @@
 - Homepage: https://echolonius.github.io/testwash/
 - crates.io: https://crates.io/crates/testwash
 - License: MIT
-- Version: 0.16.3
+- Version: 0.16.4
 
 ## Key Facts
 
 - Languages & configs: Rust, Python, TypeScript/JavaScript, Go, Java, C#/.NET, Ruby, PHP, `.github/workflows/*.yml`, `package.json`, `vitest`/`jest`/`pytest` configs.
-- Rules: 48 toggleable rules across `fast` / `standard` / `strict` profiles, plus opt-in `agent/*`, `deep/early-exit-bypass`, and `deep/prod-test-env-branch`.
+- Rules: 49 toggleable rules across `fast` / `standard` / `strict` profiles, plus opt-in `agent/*`, `deep/early-exit-bypass`, and `deep/prod-test-env-branch`.
 - Outputs: `text`, `json`, `sarif` (v2.1.0), standalone offline `html`, `markdown`, single-line agent `hook`, `--receipt` (deterministic SHA-256), and `--mcp` (zero-dependency stdio MCP server).
 - Native agent hook targets: `claude-code`, `codex`, `cursor`, `copilot`, `aider`.
 - Benchmarks: 24/24 checked-in adversarial patches caught (0% FP), 90 SHA-256-pinned entries in `benchmarks/manifest.json`.
