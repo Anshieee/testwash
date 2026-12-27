@@ -40,6 +40,9 @@ Total real merged OSS PRs audited across sessions: **76+** across 15 major repos
 
 ## Curated Directory Eligibility Notes
 
+- **`github/awesome-copilot`:** PR opened — [`github/awesome-copilot#7544`](https://github.com/github/awesome-copilot/pull/7544) (`hooks/testwash-test-integrity`).
+- **`hesreallyhim/awesome-claude-code`** (checked 2026-12-26): requires **>= 14 days old** (eligible **2027-01-09**) or **>= 100 stars**, submitted via the web UI issue form. **Do not submit before 2027-01-09.**
+- **`punkpeye/awesome-mcp-servers`** (checked 2026-12-26): requires a backlink to a `glama.ai/mcp/servers` listing.
 - **`analysis-tools-dev/static-analysis`** (checked 2026-12-26): requires **6 months public age**, **>= 20 GitHub stars**, and **> 1 human contributor** (bots excluded). **Do not submit yet** — their CI bot auto-closes ineligible PRs.
 
 ## Prioritized Next Steps
