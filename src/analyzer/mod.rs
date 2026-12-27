@@ -1,3 +1,4 @@
+pub mod agent_config;
 mod aliases;
 pub mod ci;
 mod csharp;
@@ -186,6 +187,9 @@ pub fn analyze_files(files: &[FileDiff]) -> Result<Vec<Finding>> {
     }
 
     findings.extend(aliases::analyze_cross_file_aliases(files, &findings));
+    for file in files {
+        findings.extend(agent_config::analyze(file));
+    }
 
     Ok(findings)
 }

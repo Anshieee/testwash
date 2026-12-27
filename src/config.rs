@@ -280,6 +280,10 @@ impl Config {
             return mode;
         }
 
+        if rule_id.starts_with("agent/") {
+            return RuleMode::Off;
+        }
+
         match self.active_profile() {
             Profile::Fast => {
                 if matches!(
@@ -309,7 +313,10 @@ impl Config {
                 }
             }
             Profile::Standard => {
-                if matches!(rule_id, "deep/tautology-assert" | "deep/empty-test-body") {
+                if matches!(
+                    rule_id,
+                    "deep/tautology-assert" | "deep/empty-test-body" | "deep/mocked-subject"
+                ) {
                     RuleMode::Off
                 } else {
                     RuleMode::from_severity(default_severity)
@@ -379,6 +386,7 @@ pub fn is_valid_rule_selector(key: &str) -> bool {
                 | "ci"
                 | "deep"
                 | "diff"
+                | "agent"
         );
     }
     RULES.iter().any(|r| r.id == key)

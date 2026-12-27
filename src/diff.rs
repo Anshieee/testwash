@@ -154,7 +154,11 @@ pub fn is_snapshot_path(path: &str) -> bool {
 }
 
 fn should_skip_path(path: &str) -> bool {
-    if is_policy_path(path) || is_test_config_path(path) || is_snapshot_path(path) {
+    if is_policy_path(path)
+        || is_test_config_path(path)
+        || is_snapshot_path(path)
+        || crate::analyzer::agent_config::is_agent_config_path(path)
+    {
         return false;
     }
     let lower = path.replace('\\', "/").to_ascii_lowercase();

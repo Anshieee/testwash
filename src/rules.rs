@@ -260,4 +260,22 @@ pub const RULES: &[RuleMeta] = &[
         short_description: "testwash.toml semantically weakened checks (downgraded profile/fail_on/rules, disabled language, raised threshold, re-enabled inline bypass, or added ignore glob)",
         default_severity: Severity::Error,
     },
+    RuleMeta {
+        id: "agent/unpinned-mcp-package",
+        name: "AgentUnpinnedMcpPackage",
+        short_description: "Opt-in: added unpinned npx/uvx MCP package reference in agent config",
+        default_severity: Severity::Warning,
+    },
+    RuleMeta {
+        id: "agent/wildcard-tool-permission",
+        name: "AgentWildcardToolPermission",
+        short_description: "Opt-in: added wildcard tool permission in agent config",
+        default_severity: Severity::Warning,
+    },
+    RuleMeta {
+        id: "agent/hook-disabled",
+        name: "AgentHookDisabled",
+        short_description: "Opt-in: removed testwash hook command from agent config",
+        default_severity: Severity::Warning,
+    },
 ];
