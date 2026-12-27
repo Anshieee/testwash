@@ -1,0 +1,40 @@
+# testwash
+
+> Fast, zero-LLM, offline Rust + tree-sitter CI gate that blocks AI coding agents from weakening, skipping, or deleting tests before merge (~4.4 ms p50).
+
+- Repository: https://github.com/Echolonius/testwash
+- Homepage: https://echolonius.github.io/testwash/
+- crates.io: https://crates.io/crates/testwash
+- License: MIT
+- Version: 0.16.3
+
+## Key Facts
+
+- Languages & configs: Rust, Python, TypeScript/JavaScript, Go, Java, C#/.NET, Ruby, PHP, `.github/workflows/*.yml`, `package.json`, `vitest`/`jest`/`pytest` configs.
+- Rules: 46 toggleable rules across `fast` / `standard` / `strict` profiles, plus opt-in `agent/*` and `deep/early-exit-bypass`.
+- Outputs: `text`, `json`, `sarif` (v2.1.0), standalone offline `html`, `markdown`, single-line agent `hook`, `--receipt` (deterministic SHA-256), and `--mcp` (zero-dependency stdio MCP server).
+- Native agent hook targets: `claude-code`, `codex`, `cursor`, `copilot`, `aider`.
+- Benchmarks: 23/23 checked-in adversarial patches caught (0% FP), 89 SHA-256-pinned entries in `benchmarks/manifest.json`.
+
+## Install
+
+```sh
+# Linux / macOS (SHA-256 verified)
+curl -fsSL https://raw.githubusercontent.com/Echolonius/testwash/main/scripts/install.sh | sh
+
+# Homebrew
+brew install Echolonius/tap/testwash
+
+# Cargo / prebuilt binary
+cargo binstall testwash
+cargo install testwash
+```
+
+## Documentation
+
+- [README](https://github.com/Echolonius/testwash/blob/main/README.md)
+- [AI Agent Hooks Guide](https://github.com/Echolonius/testwash/blob/main/docs/HOOKS.md)
+- [Schemas & Verification Receipts](https://github.com/Echolonius/testwash/blob/main/docs/SCHEMAS.md)
+- [Transparency Audit](https://github.com/Echolonius/testwash/blob/main/TRANSPARENCY.md)
+- [Engineering Write-up](https://github.com/Echolonius/testwash/blob/main/docs/engineering-writeup.md)
+- [Security Policy](https://github.com/Echolonius/testwash/blob/main/SECURITY.md)

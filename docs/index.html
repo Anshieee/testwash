@@ -6,6 +6,31 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline';" />
   <title>testwash — Zero-LLM Test-Integrity Gate for AI Coding Agents</title>
   <meta name="description" content="Blocks AI coding agents from weakening, skipping, or deleting tests before merge. Zero-LLM, offline Rust + tree-sitter CI gate and native Claude Code, Codex, Cursor, Copilot, and Aider hooks." />
+  <link rel="canonical" href="https://echolonius.github.io/testwash/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="testwash — Zero-LLM Test-Integrity Gate for AI Coding Agents" />
+  <meta property="og:description" content="Blocks AI coding agents from weakening, skipping, or deleting tests before merge. Zero-LLM, offline Rust + tree-sitter CI gate (~4.4 ms p50)." />
+  <meta property="og:url" content="https://echolonius.github.io/testwash/" />
+  <meta property="og:image" content="https://echolonius.github.io/testwash/report-preview.svg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="testwash — Zero-LLM Test-Integrity Gate for AI Coding Agents" />
+  <meta name="twitter:description" content="Catches skipped/deleted tests, weakened assertions, tautologies, early-exit bypasses, and CI/policy tampering — zero LLM, ~4.4 ms, offline." />
+  <meta name="twitter:image" content="https://echolonius.github.io/testwash/report-preview.svg" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "testwash",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "Linux, macOS, Windows",
+    "license": "https://opensource.org/licenses/MIT",
+    "url": "https://echolonius.github.io/testwash/",
+    "codeRepository": "https://github.com/Echolonius/testwash",
+    "softwareVersion": "0.16.3",
+    "description": "Fast, zero-LLM, offline Rust + tree-sitter CI gate that blocks AI coding agents from weakening, skipping, or deleting tests before merge.",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  }
+  </script>
   <style>
     :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --fg:#e6edf3; --muted:#8b949e; --accent:#f78166; --ok:#3fb950; --link:#58a6ff; }
     * { box-sizing: border-box; }
@@ -93,6 +118,17 @@ testwash --mcp                                              # zero-dep stdio MCP
         </tbody>
       </table>
       <img src="report-preview.svg" alt="testwash offline HTML report preview" />
+    </section>
+
+    <section>
+      <h2>Grounded in recent coding-agent research</h2>
+      <p>Empirical benchmarks show why prompt rules alone don't stop test tampering:</p>
+      <ul>
+        <li><strong><a href="https://arxiv.org/abs/2510.20270">ImpossibleBench</a> (2025)</strong> — documents LLMs deleting, rewriting, or exploiting tests when specs conflict.</li>
+        <li><strong><a href="https://arxiv.org/abs/2511.21654">EvilGenie</a> (2025)</strong> — shows coding agents (Claude Code, Codex, Gemini CLI) hardcoding expectations and editing test harnesses.</li>
+        <li><strong>AdhereBench (Dec 2026)</strong> — top models followed explicit process rules only ~38–52% of the time.</li>
+        <li><strong>CATCH (Oct 2026)</strong> — studies reward hacking on editable test files and evaluators in coding RL loops.</li>
+      </ul>
     </section>
 
     <footer>
