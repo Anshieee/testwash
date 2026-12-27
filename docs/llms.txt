@@ -6,7 +6,7 @@
 - Homepage: https://echolonius.github.io/testwash/
 - crates.io: https://crates.io/crates/testwash
 - License: MIT
-- Version: 0.16.4
+- Version: 0.17.0
 
 ## Key Facts
 

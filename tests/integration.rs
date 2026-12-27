@@ -811,3 +811,22 @@ fn cumulative_branch_diff_catches_multi_commit_salami_slicing() {
         "got rules: {rules:?}"
     );
 }
+
+#[test]
+fn list_rules_json_outputs_valid_catalog() {
+    let out = Command::cargo_bin("testwash")
+        .unwrap()
+        .args(["--no-config", "--list-rules", "--format", "json"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let arr = v.as_array().expect("expected JSON array");
+    assert!(arr.len() >= 50, "expected >= 50 rules, got {}", arr.len());
+    assert!(
+        arr.iter().any(|r| r["id"] == "rust/deleted-test"
+            && r["default_severity"] == "error"
+            && r["active"] == "error"),
+        "missing expected rule entry"
+    );
+}

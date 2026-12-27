@@ -428,7 +428,34 @@ fn read_diff_input(cli: &Cli) -> Result<String> {
     }
 }
 
-fn print_rules(cfg: &Config) {
+fn print_rules(cfg: &Config, format: OutputFormat) -> Result<()> {
+    if matches!(format, OutputFormat::Json) {
+        let mut items: Vec<serde_json::Value> = RULES
+            .iter()
+            .map(|rule| {
+                let active = cfg.effective_rule_mode(rule.id, rule.default_severity);
+                serde_json::json!({
+                    "id": rule.id,
+                    "name": rule.name,
+                    "default_severity": rule.default_severity.as_str(),
+                    "active": active.as_str(),
+                    "description": rule.short_description,
+                })
+            })
+            .collect();
+        for cr in &cfg.custom_rules {
+            let sev = cr.severity.unwrap_or(testwash::config::RuleMode::Warning);
+            items.push(serde_json::json!({
+                "id": cr.id,
+                "name": cr.id,
+                "default_severity": sev.as_str(),
+                "active": sev.as_str(),
+                "description": cr.message.clone().unwrap_or_else(|| format!("Custom literal rule matching `{}`", cr.pattern)),
+            }));
+        }
+        println!("{}", serde_json::to_string_pretty(&items)?);
+        return Ok(());
+    }
     println!(
         "{:<28} {:<9} {:<9} DESCRIPTION",
         "RULE ID", "DEFAULT", "ACTIVE"
@@ -443,6 +470,7 @@ fn print_rules(cfg: &Config) {
             rule.short_description
         );
     }
+    Ok(())
 }
 
 fn write_atomic(path: &Path, content: &str) -> Result<()> {
@@ -533,7 +561,7 @@ fn run() -> Result<u8> {
     let cfg = load_and_merge_config(&cli)?;
 
     if cli.list_rules {
-        print_rules(&cfg);
+        print_rules(&cfg, cli.format.into())?;
         return Ok(0);
     }
 
