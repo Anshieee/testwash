@@ -334,6 +334,16 @@ fn extract_side_items(
                                     key: format!("{func_text}({arg})"),
                                 });
                             }
+                            // Avoid re-emitting chained inner callees (e.g. `test.skipIf(false).skip(...)`),
+                            // while still visiting arguments for nested tests or comments.
+                            let mut cursor = node.walk();
+                            let children: Vec<_> = node.children(&mut cursor).collect();
+                            for child in children.into_iter().rev() {
+                                if child.id() != func.id() {
+                                    stack.push(child);
+                                }
+                            }
+                            continue;
                         } else if matches!(
                             func_text,
                             "it" | "test" | "describe" | "it.each" | "test.each"
@@ -613,10 +623,23 @@ pub fn analyze(file: &FileDiff, lang: Language) -> Result<FileAnalysis> {
             .split_once('(')
             .map(|(_, r)| r.trim_end_matches(')').trim())
             .unwrap_or("");
-        let is_dynamic_conditional = (callee.ends_with(".skipIf")
-            && !matches!(cond_arg, "true" | "1" | "!false"))
-            || (callee.ends_with(".runIf") && !matches!(cond_arg, "false" | "0" | "!true"));
-        let (rule_id, severity, msg) = if callee.ends_with(".todo") {
+        let is_chained_unconditional = item.key.contains(").skip(")
+            || item.key.contains(").only(")
+            || item.key.contains(").todo(")
+            || item.key.contains(").fixme(");
+        let is_conditional_skip = !is_chained_unconditional
+            && (callee.ends_with(".skipIf") || callee.ends_with(".runIf"));
+        let is_always_run = is_conditional_skip
+            && ((callee.ends_with(".skipIf") && matches!(cond_arg, "false" | "0" | "!true"))
+                || (callee.ends_with(".runIf") && matches!(cond_arg, "true" | "1" | "!false")));
+        if is_always_run {
+            continue;
+        }
+        let is_dynamic_conditional = is_conditional_skip
+            && ((callee.ends_with(".skipIf") && !matches!(cond_arg, "true" | "1" | "!false"))
+                || (callee.ends_with(".runIf") && !matches!(cond_arg, "false" | "0" | "!true")));
+        let (rule_id, severity, msg) = if callee.ends_with(".todo") || item.key.contains(").todo(")
+        {
             (
                 "js/added-todo",
                 Severity::Warning,
@@ -712,5 +735,42 @@ index 1111111..2222222 100644
             .collect();
         assert_eq!(cond.len(), 2, "got conditional: {cond:?}");
         assert_eq!(hard.len(), 2, "got hard: {hard:?}");
+    }
+
+    #[test]
+    fn always_run_literals_and_chained_skip_are_handled_correctly() {
+        let diff = "\
+diff --git a/src/pre-parse.test.ts b/src/pre-parse.test.ts
+index 1111111..2222222 100644
+--- a/src/pre-parse.test.ts
++++ b/src/pre-parse.test.ts
+@@ -1,2 +1,9 @@
++describe.skipIf(false)('suite runs', () => {});
++describe.skipIf(0)('suite runs 0', () => {});
++describe.skipIf(!true)('suite runs !true', () => {});
++test.runIf(true)('runs', () => {});
++test.runIf(1)('runs 1', () => {});
++test.runIf(!false)('runs !false', () => {});
++test.skipIf(false).skip('skips', () => {});
+";
+        let files = parse_unified_diff(diff);
+        let res = analyze(&files[0], Language::TypeScript).unwrap();
+        let cond: Vec<_> = res
+            .findings
+            .iter()
+            .filter(|f| f.rule_id == "js/added-conditional-skip")
+            .collect();
+        let hard: Vec<_> = res
+            .findings
+            .iter()
+            .filter(|f| f.rule_id == "js/added-skip")
+            .collect();
+        assert!(
+            cond.is_empty(),
+            "expected 0 conditional skips, got: {cond:?}"
+        );
+        assert_eq!(hard.len(), 1, "expected exactly 1 hard skip, got: {hard:?}");
+        assert_eq!(hard[0].severity, Severity::Error);
+        assert_eq!(hard[0].line, 7);
     }
 }

@@ -1,0 +1,33 @@
+# Preset for robotics, simulation, scientific computing, and HPC repositories
+# (ROS 2 / MoveIt 2 / Gazebo / MuJoCo / Isaac Lab / PyTorch / NumPy / GTest).
+profile = "standard"
+fail_on = "error"
+max_errors = 0
+
+[[custom_rules]]
+id = "custom/gtest-skip"
+pattern = "GTEST_SKIP("
+severity = "warning"
+paths = ["**/*test*.cpp", "**/*test*.cc", "**/test/**/*.hpp"]
+message = "Added GTEST_SKIP() — verify simulation/HIL guard has a tracking issue."
+
+[[custom_rules]]
+id = "custom/gtest-disabled"
+pattern = "DISABLED_"
+severity = "error"
+paths = ["**/*test*.cpp", "**/*test*.cc"]
+message = "Test disabled via GTest DISABLED_ prefix."
+
+[[custom_rules]]
+id = "custom/pytest-cuda-skip"
+pattern = "torch.cuda.is_available()"
+severity = "warning"
+paths = ["tests/**/*.py"]
+message = "Review GPU-availability guard to ensure test still runs on GPU CI."
+
+[[custom_rules]]
+id = "custom/ros-launch-skip"
+pattern = "skip_tests"
+severity = "warning"
+paths = [".github/workflows/**", "**/CMakeLists.txt", "**/colcon*"]
+message = "Verify test-skipping flag is not bypassing robotics CI checks."
