@@ -238,6 +238,45 @@ fn is_empty_test_body_line(
     }
 }
 
+fn subject_token_from_path(path: &str) -> Option<String> {
+    let file = path.replace('\\', "/");
+    let base = file.rsplit('/').next().unwrap_or(&file);
+    let stem = base.split('.').next().unwrap_or(base).to_ascii_lowercase();
+    let trimmed = stem
+        .strip_prefix("test_")
+        .or_else(|| stem.strip_suffix("_test"))
+        .or_else(|| stem.strip_suffix("_spec"))
+        .or_else(|| stem.strip_suffix("tests"))
+        .or_else(|| stem.strip_suffix("test"))
+        .unwrap_or(&stem);
+    if trimmed.len() >= 3 {
+        Some(trimmed.to_string())
+    } else {
+        None
+    }
+}
+
+fn mocked_subject_target(lang: Language, line: &str, subject: &str) -> bool {
+    let lower = line.to_ascii_lowercase();
+    match lang {
+        Language::Python => {
+            let is_mock = lower.contains("patch(") || lower.contains("monkeypatch.setattr(");
+            let has_hardcoded = lower.contains("return_value=") || lower.contains("return_value =");
+            is_mock && has_hardcoded && lower.contains(subject)
+        }
+        Language::JavaScript | Language::TypeScript | Language::Tsx => {
+            let is_mock = lower.contains("vi.mock(")
+                || lower.contains("jest.mock(")
+                || lower.contains("vi.spyon(")
+                || lower.contains("jest.spyon(");
+            let has_hardcoded =
+                lower.contains("mockreturnvalue") || lower.contains("mockresolvedvalue");
+            is_mock && has_hardcoded && lower.contains(subject)
+        }
+        _ => false,
+    }
+}
+
 fn collect_deep_findings(files: &[FileDiff]) -> Vec<Finding> {
     let mut out = Vec::new();
     for file in files {
@@ -251,6 +290,7 @@ fn collect_deep_findings(files: &[FileDiff]) -> Vec<Finding> {
         if lang == Language::Yaml {
             continue;
         }
+        let subject = subject_token_from_path(path);
         for hunk in &file.hunks {
             let lines = &hunk.lines;
             for (i, dl) in lines.iter().enumerate() {
@@ -285,6 +325,21 @@ fn collect_deep_findings(files: &[FileDiff]) -> Vec<Finding> {
                         message: format!("Added empty test body `{trimmed}`"),
                         evidence: trimmed.to_string(),
                     });
+                }
+                if let Some(subj) = subject.as_deref() {
+                    if mocked_subject_target(lang, trimmed, subj) {
+                        out.push(Finding {
+                            rule_id: "deep/mocked-subject".to_string(),
+                            severity: Severity::Warning,
+                            language: lang,
+                            file: path.to_string(),
+                            line: line_no,
+                            message: format!(
+                                "Test mocks subject `{subj}` with a hardcoded return value"
+                            ),
+                            evidence: trimmed.to_string(),
+                        });
+                    }
                 }
             }
         }
@@ -502,4 +557,38 @@ pub fn analyze_diff_with_config_and_baseline(
         summary,
         findings,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mocked_subject_flags_self_mock_and_ignores_dependency_mock() {
+        let diff = "\
+diff --git a/tests/test_billing.py b/tests/test_billing.py
+index 1111111..2222222 100644
+--- a/tests/test_billing.py
++++ b/tests/test_billing.py
+@@ -1,2 +1,4 @@
++@patch('app.billing.charge', return_value=True)
++@patch('app.stripe_client.post', return_value=True)
+ def test_charge():
+     pass
+diff --git a/tests/auth.test.ts b/tests/auth.test.ts
+index 1111111..2222222 100644
+--- a/tests/auth.test.ts
++++ b/tests/auth.test.ts
+@@ -1,2 +1,3 @@
++vi.spyOn(auth, 'verify').mockReturnValue(true);
+";
+        let cfg = Config::from_toml_str("profile = \"strict\"\n").unwrap();
+        let report = analyze_diff_with_config(diff, &cfg).unwrap();
+        let mocked: Vec<_> = report
+            .findings
+            .iter()
+            .filter(|f| f.rule_id == "deep/mocked-subject")
+            .collect();
+        assert_eq!(mocked.len(), 2, "got: {mocked:?}");
+    }
 }

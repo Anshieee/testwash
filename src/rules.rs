@@ -219,6 +219,12 @@ pub const RULES: &[RuleMeta] = &[
         default_severity: Severity::Error,
     },
     RuleMeta {
+        id: "deep/mocked-subject",
+        name: "DeepMockedSubject",
+        short_description: "Test newly mocks/stubs a target matching the file's subject name with a hardcoded return value",
+        default_severity: Severity::Warning,
+    },
+    RuleMeta {
         id: "diff/test-file-renamed",
         name: "TestFileRenamed",
         short_description: "Test file was renamed to a non-test path, dropping it from test discovery",
