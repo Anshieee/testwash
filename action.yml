@@ -1,5 +1,5 @@
-name: "testwash"
-description: "Fast, zero-LLM, cross-language test-weakening CI gate"
+name: "testwash — Test-Integrity & Anti-Reward-Hacking PR Gate"
+description: "Fast, zero-LLM, cross-language gate that catches skipped or deleted tests, weakened assertions, tautologies (or True), and CI tampering"
 branding:
   icon: "shield"
   color: "orange"
@@ -69,6 +69,14 @@ inputs:
     description: "Optional path to write SARIF output to (pair upload-sarif with `if: always()`)"
     required: false
     default: ""
+  receipt-file:
+    description: "Optional path to write a deterministic JSON verification receipt"
+    required: false
+    default: ""
+  verify-provenance:
+    description: "Set to 'true' to verify GitHub build provenance via `gh attestation verify`"
+    required: false
+    default: "false"
   version:
     description: "Optional release tag to download (e.g. v0.12.0). Defaults to latest release."
     required: false
@@ -82,6 +90,7 @@ runs:
       env:
         ACTION_PATH: ${{ github.action_path }}
         VERSION: ${{ inputs.version }}
+        VERIFY_PROVENANCE: ${{ inputs.verify-provenance }}
         REPO: "Echolonius/testwash"
       run: |
         set -euo pipefail
@@ -94,6 +103,9 @@ runs:
         case "$OS-$ARCH" in
           Linux-x86_64)
             ASSET="testwash-linux-x86_64"
+            ;;
+          Linux-aarch64|Linux-arm64)
+            ASSET="testwash-linux-aarch64"
             ;;
           Darwin-arm64)
             ASSET="testwash-macos-arm64"
@@ -145,6 +157,15 @@ runs:
             fi
             rm -f "$DEST/SHA256SUMS.txt"
 
+            if [ "${VERIFY_PROVENANCE:-false}" = "true" ]; then
+              if ! command -v gh >/dev/null 2>&1; then
+                echo "::error::verify-provenance=true requires GitHub CLI (gh)."
+                rm -f "$DEST/archive.${EXT}"
+                exit 1
+              fi
+              gh attestation verify "$DEST/archive.${EXT}" --repo "$REPO"
+            fi
+
             if [ "$EXT" = "tar.gz" ]; then
               tar -xzf "$DEST/archive.${EXT}" -C "$DEST" testwash
             else
@@ -172,7 +193,7 @@ runs:
         CARGO_BUILD_JOBS: "1"
       run: |
         set -euo pipefail
-        cargo build --release --manifest-path "$ACTION_PATH/Cargo.toml"
+        cargo build --release --locked --manifest-path "$ACTION_PATH/Cargo.toml"
         echo "TESTWASH_BIN=$ACTION_PATH/target/release/testwash" >> "$GITHUB_ENV"
 
     - name: Run testwash
@@ -195,6 +216,7 @@ runs:
         INPUT_IGNORE: ${{ inputs.ignore }}
         INPUT_INCLUDE: ${{ inputs.include }}
         INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
+        INPUT_RECEIPT_FILE: ${{ inputs.receipt-file }}
         EVENT_NAME: ${{ github.event_name }}
         PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -220,6 +242,7 @@ runs:
         if [ -n "$INPUT_FAIL_ON" ]; then ARGS+=(--fail-on "$INPUT_FAIL_ON"); fi
         if [ -n "$INPUT_CONFIG" ]; then ARGS+=(--config "$INPUT_CONFIG"); fi
         if [ "$INPUT_NO_CONFIG" = "true" ]; then ARGS+=(--no-config); fi
+        if [ -n "$INPUT_RECEIPT_FILE" ]; then ARGS+=(--receipt "$INPUT_RECEIPT_FILE"); fi
         if [ -n "$INPUT_MAX_ERRORS" ]; then ARGS+=(--max-errors "$INPUT_MAX_ERRORS"); fi
         if [ -n "$INPUT_MAX_WARNINGS" ]; then ARGS+=(--max-warnings "$INPUT_MAX_WARNINGS"); fi
 

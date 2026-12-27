@@ -368,7 +368,17 @@ pub fn is_valid_rule_selector(key: &str) -> bool {
     if let Some(prefix) = key.strip_suffix("/*") {
         return matches!(
             prefix,
-            "rust" | "python" | "js" | "go" | "java" | "csharp" | "ci" | "deep" | "diff"
+            "rust"
+                | "python"
+                | "js"
+                | "go"
+                | "java"
+                | "csharp"
+                | "ruby"
+                | "php"
+                | "ci"
+                | "deep"
+                | "diff"
         );
     }
     RULES.iter().any(|r| r.id == key)

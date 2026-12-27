@@ -11,7 +11,7 @@ use testwash::config::{
     is_valid_rule_selector, Config, FailOn, Profile, RuleMode, DEFAULT_CONFIG_TEMPLATE,
 };
 use testwash::demo::DEMO_DIFF;
-use testwash::output::{render, render_hook, OutputFormat};
+use testwash::output::{render, render_hook_for, HookTarget, OutputFormat};
 use testwash::receipt::VerificationReceipt;
 use testwash::rules::RULES;
 
@@ -36,6 +36,29 @@ impl From<FormatArg> for OutputFormat {
             FormatArg::Html => Self::Html,
             FormatArg::Markdown => Self::Markdown,
             FormatArg::Hook => Self::Hook,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum HookTargetArg {
+    Generic,
+    ClaudeCode,
+    Codex,
+    Cursor,
+    Copilot,
+    Aider,
+}
+
+impl From<HookTargetArg> for HookTarget {
+    fn from(value: HookTargetArg) -> Self {
+        match value {
+            HookTargetArg::Generic => Self::Generic,
+            HookTargetArg::ClaudeCode => Self::ClaudeCode,
+            HookTargetArg::Codex => Self::Codex,
+            HookTargetArg::Cursor => Self::Cursor,
+            HookTargetArg::Copilot => Self::Copilot,
+            HookTargetArg::Aider => Self::Aider,
         }
     }
 }
@@ -108,6 +131,10 @@ struct Cli {
     /// Output format
     #[arg(long, value_enum, default_value_t = FormatArg::Text)]
     format: FormatArg,
+
+    /// Target agent hook schema and exit-code contract (used with --format hook)
+    #[arg(long, value_enum, default_value_t = HookTargetArg::Generic)]
+    hook_target: HookTargetArg,
 
     /// Write output atomically to a file instead of stdout
     #[arg(long, short = 'o', value_name = "PATH")]
@@ -539,11 +566,20 @@ fn run() -> Result<u8> {
         let receipt_json = receipt.to_json_pretty()?;
         write_atomic(receipt_path, &receipt_json)?;
     }
-    let rendered = if matches!(cli.format, FormatArg::Hook) {
-        render_hook(&report, failed)?
-    } else {
-        render(&report, cli.format.into())?
-    };
+    if matches!(cli.format, FormatArg::Hook) {
+        let h = render_hook_for(&report, failed, cli.hook_target.into())?;
+        if let Some(output_path) = cli.output.as_deref() {
+            write_atomic(output_path, &h.stdout)?;
+        } else if !h.stdout.is_empty() {
+            print!("{}", h.stdout);
+        }
+        if !h.stderr.is_empty() {
+            eprint!("{}", h.stderr);
+        }
+        return Ok(h.exit_code);
+    }
+
+    let rendered = render(&report, cli.format.into())?;
 
     if let Some(output_path) = cli.output.as_deref() {
         write_atomic(output_path, &rendered)?;

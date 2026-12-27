@@ -71,7 +71,15 @@ def ensure_binary(version: str) -> pathlib.Path:
                 zf.extractall(cache_dir)
         else:
             with tarfile.open(archive_path, "r:gz") as tf:
-                tf.extractall(cache_dir)
+                if sys.version_info >= (3, 12):
+                    tf.extractall(cache_dir, filter="data")
+                else:
+                    root = cache_dir.resolve()
+                    for m in tf.getmembers():
+                        dest = (root / m.name).resolve()
+                        if not (m.isfile() and str(dest).startswith(str(root) + os.sep)):
+                            raise RuntimeError(f"Refusing unsafe tar entry: {m.name}")
+                    tf.extractall(cache_dir)
     finally:
         archive_path.unlink(missing_ok=True)
 

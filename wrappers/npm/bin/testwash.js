@@ -80,8 +80,9 @@ async function ensureBinary() {
   const archivePath = path.join(cacheDir, name);
   fs.writeFileSync(archivePath, archiveBuf);
 
+  const psQuote = (s) => `'${s.replace(/'/g, "''")}'`;
   const extract = name.endsWith(".zip")
-    ? spawnSync("powershell", ["-NoProfile", "-Command", `Expand-Archive -Path '${archivePath}' -DestinationPath '${cacheDir}' -Force`], { stdio: "inherit" })
+    ? spawnSync("powershell", ["-NoProfile", "-Command", `Expand-Archive -LiteralPath ${psQuote(archivePath)} -DestinationPath ${psQuote(cacheDir)} -Force`], { stdio: "inherit" })
     : spawnSync("tar", ["-xzf", archivePath, "-C", cacheDir], { stdio: "inherit" });
   fs.rmSync(archivePath, { force: true });
   if (extract.status !== 0) {

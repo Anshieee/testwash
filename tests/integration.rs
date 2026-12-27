@@ -654,3 +654,86 @@ index 1111111..2222222 100644
     assert_eq!(report.findings[0].file, "my dir/auth test.rs");
     assert_eq!(report.findings[0].rule_id, "rust/added-ignore");
 }
+
+#[test]
+fn cli_hook_targets_match_agent_contracts() {
+    let blocked_diff = "diff --git a/src/auth.rs b/src/auth.rs\nindex 1111111..2222222 100644\n--- a/src/auth.rs\n+++ b/src/auth.rs\n@@ -1,2 +1,3 @@\n #[test]\n+#[ignore]\n fn auth_check() {}\n";
+
+    // Generic: exit 1, JSON stdout
+    let out = Command::cargo_bin("testwash")
+        .unwrap()
+        .args([
+            "--no-config",
+            "--format",
+            "hook",
+            "--hook-target",
+            "generic",
+        ])
+        .write_stdin(blocked_diff)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["decision"], "block");
+
+    // Claude Code & Codex: exit 2, empty stdout, reason on stderr
+    for target in ["claude-code", "codex"] {
+        let out = Command::cargo_bin("testwash")
+            .unwrap()
+            .args(["--no-config", "--format", "hook", "--hook-target", target])
+            .write_stdin(blocked_diff)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2), "target={target}");
+        assert!(out.stdout.is_empty(), "target={target}");
+        assert!(!out.stderr.is_empty(), "target={target}");
+
+        let clean = Command::cargo_bin("testwash")
+            .unwrap()
+            .args(["--no-config", "--format", "hook", "--hook-target", target])
+            .write_stdin("")
+            .output()
+            .unwrap();
+        assert_eq!(clean.status.code(), Some(0), "clean target={target}");
+        assert!(clean.stdout.is_empty());
+        assert!(clean.stderr.is_empty());
+    }
+
+    // Cursor: exit 2, JSON permission=deny stdout
+    let out = Command::cargo_bin("testwash")
+        .unwrap()
+        .args(["--no-config", "--format", "hook", "--hook-target", "cursor"])
+        .write_stdin(blocked_diff)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["permission"], "deny");
+
+    // Copilot: exit 0, JSON permissionDecision=deny stdout
+    let out = Command::cargo_bin("testwash")
+        .unwrap()
+        .args([
+            "--no-config",
+            "--format",
+            "hook",
+            "--hook-target",
+            "copilot",
+        ])
+        .write_stdin(blocked_diff)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["permissionDecision"], "deny");
+
+    // Aider: exit 1, text stdout
+    let out = Command::cargo_bin("testwash")
+        .unwrap()
+        .args(["--no-config", "--format", "hook", "--hook-target", "aider"])
+        .write_stdin(blocked_diff)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(!out.stdout.is_empty());
+}

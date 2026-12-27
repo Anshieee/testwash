@@ -411,3 +411,30 @@ fn emitted_report_and_receipt_match_checked_in_schemas() {
     );
     assert!(receipt_schema["additionalProperties"] == false);
 }
+
+#[test]
+fn ruby_and_php_wildcard_selectors_are_valid() {
+    use testwash::config::is_valid_rule_selector;
+
+    assert!(is_valid_rule_selector("ruby/*"));
+    assert!(is_valid_rule_selector("php/*"));
+
+    let out = Command::cargo_bin("testwash")
+        .unwrap()
+        .args([
+            "--no-config",
+            "--disable-rule",
+            "ruby/*",
+            "--disable-rule",
+            "php/*",
+            "--list-rules",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}

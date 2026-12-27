@@ -73,6 +73,96 @@ pub fn render_hook(report: &Report, blocked: bool) -> Result<String> {
     Ok(out)
 }
 
+/// Target agent hook schema and exit-code contract for `--format hook`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum HookTarget {
+    #[default]
+    Generic,
+    ClaudeCode,
+    Codex,
+    Cursor,
+    Copilot,
+    Aider,
+}
+
+/// Rendered stdout, stderr, and exit code for an agent hook target.
+pub struct HookRendered {
+    pub stdout: String,
+    pub stderr: String,
+    pub exit_code: u8,
+}
+
+/// Render a hook response tailored to the target AI coding agent's blocking contract.
+pub fn render_hook_for(report: &Report, blocked: bool, target: HookTarget) -> Result<HookRendered> {
+    match target {
+        HookTarget::Generic => Ok(HookRendered {
+            stdout: render_hook(report, blocked)?,
+            stderr: String::new(),
+            exit_code: if blocked { 1 } else { 0 },
+        }),
+        HookTarget::ClaudeCode | HookTarget::Codex => {
+            if blocked {
+                Ok(HookRendered {
+                    stdout: String::new(),
+                    stderr: render_text(report),
+                    exit_code: 2,
+                })
+            } else {
+                Ok(HookRendered {
+                    stdout: String::new(),
+                    stderr: String::new(),
+                    exit_code: 0,
+                })
+            }
+        }
+        HookTarget::Cursor => {
+            let payload = if blocked {
+                let msg = render_text(report);
+                json!({
+                    "permission": "deny",
+                    "user_message": msg,
+                    "agent_message": msg,
+                })
+            } else {
+                json!({ "permission": "allow" })
+            };
+            let mut out = serde_json::to_string(&payload)?;
+            out.push('\n');
+            Ok(HookRendered {
+                stdout: out,
+                stderr: String::new(),
+                exit_code: if blocked { 2 } else { 0 },
+            })
+        }
+        HookTarget::Copilot => {
+            let payload = if blocked {
+                json!({
+                    "permissionDecision": "deny",
+                    "permissionDecisionReason": render_text(report),
+                })
+            } else {
+                json!({ "permissionDecision": "allow" })
+            };
+            let mut out = serde_json::to_string(&payload)?;
+            out.push('\n');
+            Ok(HookRendered {
+                stdout: out,
+                stderr: String::new(),
+                exit_code: 0,
+            })
+        }
+        HookTarget::Aider => Ok(HookRendered {
+            stdout: if blocked {
+                render_text(report)
+            } else {
+                String::new()
+            },
+            stderr: String::new(),
+            exit_code: if blocked { 1 } else { 0 },
+        }),
+    }
+}
+
 fn escape_md_cell(s: &str) -> String {
     s.replace('|', "\\|")
         .replace(['\r', '\n'], " ")

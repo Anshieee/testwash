@@ -1,0 +1,15 @@
+{
+  "name": "testwash",
+  "owner": {
+    "name": "Echolonius",
+    "url": "https://github.com/Echolonius/testwash"
+  },
+  "plugins": [
+    {
+      "name": "testwash",
+      "source": "./",
+      "description": "Fast, zero-LLM, cross-language gate that blocks AI coding agents from weakening, skipping, or deleting tests.",
+      "version": "0.16.1"
+    }
+  ]
+}
